@@ -36,7 +36,7 @@ SPI1 and a u-blox GPS on SERIAL2. Without the IMU the firmware boots to an
 | Battery voltage   | PC1 (ADC pin 11)          |
 | Battery current   | PC2 (ADC pin 12)          |
 | SPI1 (baro)       | PA5 SCK, PA6 MISO, PA7 MOSI |
-| BMP280 CS         | PB11                      |
+| BMP280 CS         | PC4                       |
 | SPI2 (IMU)        | PB13 SCK, PB14 MISO, PB15 MOSI |
 | ICM-20948 CS      | PB12                      |
 
@@ -59,7 +59,7 @@ its 9600 baud default automatically.
 | BMP280 SCK/SCL             | PA5       | SPI1_SCK     |
 | BMP280 SDO                 | PA6       | SPI1_MISO    |
 | BMP280 SDI/SDA             | PA7       | SPI1_MOSI    |
-| BMP280 CSB                 | PB11      | chip select  |
+| BMP280 CSB                 | PC4       | chip select  |
 | GPS TX                     | PD9       | USART3_RX    |
 | GPS RX                     | PD8       | USART3_TX    |
 
