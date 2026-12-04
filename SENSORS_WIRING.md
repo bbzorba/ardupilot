@@ -30,7 +30,7 @@ Yes, no level shifters needed, if everything runs at 3.3 V logic.
 |-------------------|---------------------|--------------------------------------------------|
 | ICM-20948         | SPI2, CS PB12       | `AP_InertialSensor_Invensensev2`                 |
 | AK09916 (in IMU)  | IMU aux I2C master  | `AP_Compass_AK09916` (`probe_ICM20948`)          |
-| BMP280            | SPI1, CS PB11       | `AP_Baro_BMP280`                                 |
+| BMP280            | SPI1, CS PC4        | `AP_Baro_BMP280`                                 |
 | NEO-6M            | USART3 = SERIAL2    | `AP_GPS_UBLOX` (auto-config to 38400/115200)     |
 
 SPI1 (PA5/PA6/PA7, on the P1 header) is shared with the on-board LIS3DSH,
@@ -56,14 +56,14 @@ PB11-PB15 and PD8/PD9 are free header pins (check the board silkscreen).
 | BMP280 SCK/SCL          | PA5       | SPI1_SCK    |
 | BMP280 SDO              | PA6       | SPI1_MISO   |
 | BMP280 SDI/SDA          | PA7       | SPI1_MOSI   |
-| BMP280 CSB/CS           | PB11      | chip select |
+| BMP280 CSB/CS           | PC4       | chip select |
 | NEO-6M VCC              | 5V        | power       |
 | NEO-6M GND              | GND       | ground      |
 | NEO-6M TX               | PD9       | USART3_RX   |
 | NEO-6M RX               | PD8       | USART3_TX   |
 
 Keep SPI wires short (under about 15 cm) and share GND. The BMP280 shares
-SPI1 lines with the LIS3DSH traces on the board; keep its CS on PB11.
+SPI1 lines with the LIS3DSH traces on the board; keep its CS on PC4.
 
 Note: some BMP280 boards hard-wire CSB high (I2C only) or lack an SDO pad
 break-out. Such a board cannot use SPI; wire it to I2C instead (would need an
@@ -76,7 +76,7 @@ PA5 SPI1_SCK SPI1
 PA6 SPI1_MISO SPI1
 PA7 SPI1_MOSI SPI1
 PE3 LIS3DSH_CS CS
-PB11 BMP280_CS CS
+PC4 BMP280_CS CS
 PB13 SPI2_SCK SPI2
 PB14 SPI2_MISO SPI2
 PB15 SPI2_MOSI SPI2
