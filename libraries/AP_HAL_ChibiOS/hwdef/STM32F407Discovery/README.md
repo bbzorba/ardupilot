@@ -3,7 +3,9 @@
 Development target for the ST STM32F407G-DISC1 board (formerly
 STM32F4DISCOVERY). It is intended for working on the ArduPilot bootloader
 and ChibiOS HAL on cheap, easily recoverable hardware. The board has no IMU or
-barometer supported by ArduPilot, so vehicle firmware boots to an
+barometer supported by ArduPilot, so the firmware expects external breakouts
+on SPI2: an ICM-20948 IMU (with its AK09916 compass) and a BMP280 barometer,
+plus a u-blox GPS on SERIAL2. Without the IMU the firmware boots to an
 `INS: unable to initialise driver` config error, but USB and MAVLink still work.
 
 ## Hardware summary
@@ -33,6 +35,32 @@ barometer supported by ArduPilot, so vehicle firmware boots to an
 | PWM 1-4 (TIM1)    | PE9, PE11, PE13, PE14     |
 | Battery voltage   | PC1 (ADC pin 11)          |
 | Battery current   | PC2 (ADC pin 12)          |
+| SPI2 (sensors)    | PB13 SCK, PB14 MISO, PB15 MOSI |
+| ICM-20948 CS      | PB12                      |
+| BMP280 CS         | PB11                      |
+
+SPI1 (PA5/PA6/PA7) is not used because the on-board LIS3DSH sits on it; its
+chip select PE3 is held high. I2C1 (PB6/PB9) is not used because the on-board
+CS43L22 audio DAC sits on it.
+
+## External sensors
+
+All sensors are powered from the board's 3V pin and use 3.3 V logic. SERIAL2
+defaults to GPS at 38400 baud; ArduPilot reconfigures a u-blox receiver from
+its 9600 baud default automatically.
+
+| Sensor pin                 | Board pin | Function     |
+|----------------------------|-----------|--------------|
+| ICM-20948 SCL (SPI SCK)    | PB13      | SPI2_SCK     |
+| ICM-20948 DO (SPI SDO)     | PB14      | SPI2_MISO    |
+| ICM-20948 SDA (SPI SDI)    | PB15      | SPI2_MOSI    |
+| ICM-20948 CS               | PB12      | chip select  |
+| BMP280 SCK/SCL             | PB13      | SPI2_SCK     |
+| BMP280 SDO                 | PB14      | SPI2_MISO    |
+| BMP280 SDI/SDA             | PB15      | SPI2_MOSI    |
+| BMP280 CSB                 | PB11      | chip select  |
+| GPS TX                     | PD9       | USART3_RX    |
+| GPS RX                     | PD8       | USART3_TX    |
 
 The bootloader listens on USB and on USART2 (PA2/PA3) at 115200 baud.
 
@@ -129,7 +157,8 @@ Expected: erase, program and verify complete, then the bootloader jumps to the
 application. The USB port re-enumerates as `STM32F407Discovery` (no `-BL`)
 and MAVLink heartbeats are visible, for example with
 `mavproxy.py --master /dev/serial/by-id/usb-ArduPilot_STM32F407Discovery_*`.
-The `INS: unable to initialise driver` message is expected on this board.
+The `INS: unable to initialise driver` message is expected if the external
+IMU is not connected.
 
 Mission Planner's "Load custom firmware" with the `.apj` file exercises the
 same path.
