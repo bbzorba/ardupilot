@@ -3,7 +3,7 @@
 # The board has no IMU or barometer that ArduPilot supports, so this
 # hwdef expects external sensors (see SENSORS_WIRING.md in the repo root):
 #  - ICM-20948 IMU (+ AK09916 compass) on SPI2, CS PB12
-#  - BMP280 barometer on SPI1 (shared with the on-board LIS3DSH), CS PB11
+#  - BMP280 barometer on SPI1 (shared with the on-board LIS3DSH), CS PC4
 #  - u-blox NEO-6M GPS on USART3 (SERIAL2), PD8 TX / PD9 RX
 
 AUTOBUILD_TARGETS None
@@ -51,7 +51,7 @@ PA5 SPI1_SCK SPI1
 PA6 SPI1_MISO SPI1
 PA7 SPI1_MOSI SPI1
 PE3 LIS3DSH_CS CS
-PB11 BMP280_CS CS
+PC4 BMP280_CS CS
 
 # SPI2 on the P1 header for the IMU
 PB13 SPI2_SCK SPI2
