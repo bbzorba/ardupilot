@@ -30,14 +30,16 @@ Yes, no level shifters needed, if everything runs at 3.3 V logic.
 |-------------------|---------------------|--------------------------------------------------|
 | ICM-20948         | SPI2, CS PB12       | `AP_InertialSensor_Invensensev2`                 |
 | AK09916 (in IMU)  | IMU aux I2C master  | `AP_Compass_AK09916` (`probe_ICM20948`)          |
-| BMP280            | SPI2, CS PB11       | `AP_Baro_BMP280`                                 |
+| BMP280            | SPI1, CS PB11       | `AP_Baro_BMP280`                                 |
 | NEO-6M            | USART3 = SERIAL2    | `AP_GPS_UBLOX` (auto-config to 38400/115200)     |
 
-SPI1 is avoided (on-board LIS3DSH on PA5/PA6/PA7, CS PE3). I2C1 is avoided
+SPI1 (PA5/PA6/PA7, on the P1 header) is shared with the on-board LIS3DSH,
+which ArduPilot does not use; its CS PE3 is declared as a CS so it is held
+high and the LIS3DSH tri-states its SDO. I2C1 is avoided
 (on-board CS43L22 on PB6/PB9, also I2S3 on PA4/PC7/PC10/PC12). PB10/PC3 belong
 to the MP45DT02 microphone, PA9-PA12 to USB OTG, PA0 to B1, PD12-PD15 to LEDs,
 PA13/PA14 to SWD, PD4/PD5/PC0 to audio reset and USB power switch.
-PB11-PB15 and PD8/PD9 are free on the P1 header.
+PB11-PB15 and PD8/PD9 are free header pins (check the board silkscreen).
 
 ## Wiring
 
@@ -51,16 +53,17 @@ PB11-PB15 and PD8/PD9 are free on the P1 header.
 | ICM-20948 CS            | PB12      | chip select |
 | BMP280 VIN/VCC          | 3V        | power       |
 | BMP280 GND              | GND       | ground      |
-| BMP280 SCK/SCL          | PB13      | SPI2_SCK    |
-| BMP280 SDO              | PB14      | SPI2_MISO   |
-| BMP280 SDI/SDA          | PB15      | SPI2_MOSI   |
+| BMP280 SCK/SCL          | PA5       | SPI1_SCK    |
+| BMP280 SDO              | PA6       | SPI1_MISO   |
+| BMP280 SDI/SDA          | PA7       | SPI1_MOSI   |
 | BMP280 CSB/CS           | PB11      | chip select |
 | NEO-6M VCC              | 5V        | power       |
 | NEO-6M GND              | GND       | ground      |
 | NEO-6M TX               | PD9       | USART3_RX   |
 | NEO-6M RX               | PD8       | USART3_TX   |
 
-Keep SPI wires short (under about 15 cm) and share GND.
+Keep SPI wires short (under about 15 cm) and share GND. The BMP280 shares
+SPI1 lines with the LIS3DSH traces on the board; keep its CS on PB11.
 
 Note: some BMP280 boards hard-wire CSB high (I2C only) or lack an SDO pad
 break-out. Such a board cannot use SPI; wire it to I2C instead (would need an
@@ -69,13 +72,17 @@ I2C bus and `BARO BMP280 I2C:0:0x76` in the hwdef).
 ## hwdef changes (branch `sensors-gps-imu-baro`)
 
 ```
+PA5 SPI1_SCK SPI1
+PA6 SPI1_MISO SPI1
+PA7 SPI1_MOSI SPI1
+PE3 LIS3DSH_CS CS
+PB11 BMP280_CS CS
 PB13 SPI2_SCK SPI2
 PB14 SPI2_MISO SPI2
 PB15 SPI2_MOSI SPI2
 PB12 ICM20948_CS CS
-PB11 BMP280_CS CS
+SPIDEV bmp280   SPI1 DEVID1 BMP280_CS   MODE3 1*MHZ 8*MHZ
 SPIDEV icm20948 SPI2 DEVID1 ICM20948_CS MODE3 4*MHZ 8*MHZ
-SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 8*MHZ
 IMU Invensensev2 SPI:icm20948 ROTATION_NONE
 COMPASS AK09916:probe_ICM20948 0 ROTATION_NONE
 BARO BMP280 SPI:bmp280
@@ -84,8 +91,9 @@ define DEFAULT_SERIAL2_BAUD 38
 ```
 
 `HAL_BARO_ALLOW_INIT_NO_BARO` is removed, so a missing baro is reported.
-DMA: the hwdef script allocates SPI2 DMA (DMA1 streams 3/4); USART3 stays
-`NODMA`, which is fine for GPS rates.
+DMA (from the generated hwdef.h): SPI1 DMA2 streams 2/3, SPI2 DMA1 streams
+3/4, ADC1 DMA2 stream 0, TIM1_UP DMA2 stream 5, USART2 DMA1 streams 5/6; no
+shared streams. USART3 stays `NODMA`, which is fine for GPS rates.
 
 ## Build and flash
 
@@ -106,6 +114,32 @@ Defaults already cover most of this; check or set:
   mounted, then do accel and compass calibration in the GCS.
 - Optional on the bench: `ARMING_CHECK` stays default; do not disable checks
   to hide sensor errors.
+
+## Bench testing without GPS
+
+GPS is not needed on the bench. Either leave the NEO-6M off and set
+`GPS1_TYPE = 0`, or keep the SERIAL2 GPS default and ignore it: GPS only
+matters for position modes (Loiter, PosHold, Auto, RTL). Arm in Stabilize
+or AltHold.
+
+This firmware uses `ARMING_SKIPCHK` (a bitmask of checks to skip; older
+builds used `ARMING_CHECK`). Expected pre-arm messages on a bare bench board
+and how to clear them:
+
+| Pre-arm message (typical)                     | Fix for bench testing                                   |
+|-----------------------------------------------|---------------------------------------------------------|
+| `RC not calibrated` / `Radio failsafe`        | no receiver: skip RC (bit 6 = 64), `FS_THR_ENABLE = 0`  |
+| `Logging failed` / `Logging not started`      | no SD card: `LOG_BACKEND_TYPE = 2` (log over MAVLink) or skip bit 10 = 1024 |
+| `Accels not calibrated` / `3D Accel calibration needed` | do accel calibration in the GCS (do not skip INS) |
+| `Compass not calibrated`                      | do compass calibration (or skip bit 2 = 4)              |
+| `Check FRAME_CLASS`                           | set `FRAME_CLASS = 1` (quad), `FRAME_TYPE = 1` (X)       |
+| `GPS 1: Bad fix` / `Need Position Estimate`   | only with GPS fitted and no sky: `GPS1_TYPE = 0`, or skip bits 3 + 12 (8 + 4096) |
+| `Battery below minimum` / voltage             | `BATT_MONITOR = 0` unless PC1/PC2 are wired             |
+
+Typical bench value: `ARMING_SKIPCHK = 1088` (RC + logging) with
+`GPS1_TYPE = 0`. Do not use it for flight. With no RC, arm over MAVLink:
+`arm throttle` in MAVProxy (or the GCS arm button); `MAV_CMD_COMPONENT_ARM_DISARM`
+with param2 = 21196 forces arming if a check still blocks. Remove propellers.
 
 ## Verifying
 
@@ -128,7 +162,8 @@ Upstream reviewers for a new board expect:
   its own PR.
 - Bench test evidence: GCS/MAVLink messages showing IMU, compass, baro and GPS
   detected; pre-arm checks passing; a short DataFlash `.bin` log (IMU, BARO,
-  MAG, GPS messages present).
+  MAG, GPS messages present). The board has no SD card, so collect it with
+  `LOG_BACKEND_TYPE = 2` (MAVLink logging, e.g. MAVProxy).
 - `./waf configure --board STM32F407Discovery && ./waf copter` (and plane,
   rover) build cleanly; optionally `Tools/scripts/build_options.py` checks.
 - Driver fixes (if any) as separate, subsystem-scoped commits/PRs.
