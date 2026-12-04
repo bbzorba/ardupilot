@@ -3,7 +3,7 @@
 # The board has no IMU or barometer that ArduPilot supports, so this
 # hwdef expects external sensors (see SENSORS_WIRING.md in the repo root):
 #  - ICM-20948 IMU (+ AK09916 compass) on SPI2, CS PB12
-#  - BMP280 barometer on SPI2, CS PB11
+#  - BMP280 barometer on SPI1 (shared with the on-board LIS3DSH), CS PB11
 #  - u-blox NEO-6M GPS on USART3 (SERIAL2), PD8 TX / PD9 RX
 
 AUTOBUILD_TARGETS None
@@ -45,20 +45,22 @@ PA3 USART2_RX USART2
 PD8 USART3_TX USART3 NODMA
 PD9 USART3_RX USART3 NODMA
 
-# keep the on-board LIS3DSH deselected
+# SPI1 is wired to the on-board LIS3DSH; the BMP280 shares it.
+# The LIS3DSH is not used, its CS is held high so it stays off the bus.
+PA5 SPI1_SCK SPI1
+PA6 SPI1_MISO SPI1
+PA7 SPI1_MOSI SPI1
 PE3 LIS3DSH_CS CS
+PB11 BMP280_CS CS
 
-# SPI2 on the P1 header for external sensors (SPI1 is used by the LIS3DSH)
+# SPI2 on the P1 header for the IMU
 PB13 SPI2_SCK SPI2
 PB14 SPI2_MISO SPI2
 PB15 SPI2_MOSI SPI2
-
-# chip selects for the external sensors
 PB12 ICM20948_CS CS
-PB11 BMP280_CS CS
 
+SPIDEV bmp280   SPI1 DEVID1 BMP280_CS   MODE3 1*MHZ 8*MHZ
 SPIDEV icm20948 SPI2 DEVID1 ICM20948_CS MODE3 4*MHZ 8*MHZ
-SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 8*MHZ
 
 # ICM-20948 IMU, with its AK09916 compass read through the IMU's aux I2C master
 IMU Invensensev2 SPI:icm20948 ROTATION_NONE
