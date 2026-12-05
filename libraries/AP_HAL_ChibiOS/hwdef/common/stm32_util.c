@@ -17,11 +17,14 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#if !defined(MX8MP)
 #include <stm32_dma.h>
+#endif
 #include <hrt.h>
 
 static int64_t utc_time_offset;
 
+#if !defined(MX8MP)
 /*
   setup the timer capture digital filter for a channel
  */
@@ -75,6 +78,8 @@ void stm32_timer_set_channel_input(stm32_tim_t *tim, uint8_t channel, uint8_t in
             break;
     }
 }
+
+#endif // !MX8MP
 
 #if CH_DBG_ENABLE_STACK_CHECK == TRUE && !defined(HAL_BOOTLOADER_BUILD)
 void show_stack_usage(void)

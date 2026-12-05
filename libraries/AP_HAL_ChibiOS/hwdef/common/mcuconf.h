@@ -65,6 +65,8 @@
 #include "stm32l4+_mcuconf.h"
 #elif defined(STM32L4)
 #include "stm32l4_mcuconf.h"
+#elif defined(MX8MP)
+#include "mx8mp_mcuconf.h"
 #else
 #error "Unsupported MCU"
 #endif

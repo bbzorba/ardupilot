@@ -1338,7 +1338,9 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
         return;
     }
 #if HAL_USE_SERIAL == TRUE
+#if !defined(MX8MP)
     SerialDriver *sd = (SerialDriver*)(sdef.serial);
+#endif
     _flow_control = (arts_line == 0) ? FLOW_CONTROL_DISABLE : flowcontrol;
     if (!is_initialized()) {
         // not ready yet, we just set variable for when we call begin
@@ -1354,6 +1356,7 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
         }
         _rts_is_active = true;
         // disable hardware CTS support
+#if !defined(MX8MP)
         chSysLock();
         if ((sd->usart->CR3 & (USART_CR3_CTSE | USART_CR3_RTSE)) != 0) {
             sd->usart->CR1 &= ~USART_CR1_UE;
@@ -1361,6 +1364,7 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
             sd->usart->CR1 |= USART_CR1_UE;
         }
         chSysUnlock();
+#endif
         break;
 
     case FLOW_CONTROL_AUTO:
@@ -1376,6 +1380,7 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
         palClearLine(arts_line);
         _rts_is_active = true;
         // enable hardware CTS support, disable RTS support as we do that in software
+#if !defined(MX8MP)
         chSysLock();
         if ((sd->usart->CR3 & (USART_CR3_CTSE | USART_CR3_RTSE)) != USART_CR3_CTSE) {
             // CTSE and RTSE can only be written when uart is disabled
@@ -1385,12 +1390,13 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
             sd->usart->CR1 |= USART_CR1_UE;
         }
         chSysUnlock();
+#endif
         break;
 
     case FLOW_CONTROL_RTS_DE:
         // Driver Enable, RTS pin high during transmit
         // If posible enable in hardware
-#if defined(USART_CR3_DEM)
+#if defined(USART_CR3_DEM) && !defined(MX8MP)
         if (sdef.rts_alternative_function != UINT8_MAX) {
             // Hand over control of RTS pin to the UART driver
             stm32_set_line_mode(arts_line, PAL_MODE_ALTERNATE(sdef.rts_alternative_function));
@@ -1601,7 +1607,7 @@ uint64_t UARTDriver::receive_time_constraint_us(uint16_t nbytes)
 */
 void UARTDriver::set_pushpull(uint16_t options)
 {
-#if HAL_USE_SERIAL == TRUE && !defined(STM32F1)
+#if HAL_USE_SERIAL == TRUE && !defined(STM32F1) && !defined(MX8MP)
     if ((options & OPTION_PULLDOWN_RX) && arx_line) {
         palLineSetPushPull(arx_line, PAL_PUSHPULL_PULLDOWN);
     }
@@ -1635,9 +1641,18 @@ bool UARTDriver::_set_options(uint16_t options)
 
 #if HAL_USE_SERIAL == TRUE
     SerialDriver *sd = (SerialDriver*)(sdef.serial);
+#if defined(MX8MP)
+    // no STM32 USART registers: work on the option words the i.MX
+    // serial driver decodes, and restart the port if they change
+    const uint32_t old_cr2 = _cr2_options;
+    const uint32_t old_cr3 = _cr3_options;
+    uint32_t cr2 = old_cr2;
+    uint32_t cr3 = old_cr3;
+#else
     uint32_t cr2 = sd->usart->CR2;
     uint32_t cr3 = sd->usart->CR3;
     bool was_enabled = (sd->usart->CR1 & USART_CR1_UE);
+#endif
 
     /*
       allow for RX, TX, RTS and CTS pins to be remapped via BRD_ALT_CONFIG
@@ -1695,6 +1710,29 @@ bool UARTDriver::_set_options(uint16_t options)
     } else {
         cr2 &= ~USART_CR2_SWAP;
         _cr2_options &= ~USART_CR2_SWAP;
+    }
+#elif defined(MX8MP)
+    // the i.MX UART inverts RX and TX in hardware (UCR4.INVR, UCR3.INVT),
+    // but cannot swap its pins
+    if ((options & OPTION_HDPLEX) && (options & (OPTION_TXINV|OPTION_RXINV)) != 0) {
+        options |= OPTION_TXINV|OPTION_RXINV;
+    }
+    if (options & OPTION_RXINV) {
+        cr2 |= USART_CR2_RXINV;
+        _cr2_options |= USART_CR2_RXINV;
+    } else {
+        cr2 &= ~USART_CR2_RXINV;
+        _cr2_options &= ~USART_CR2_RXINV;
+    }
+    if (options & OPTION_TXINV) {
+        cr2 |= USART_CR2_TXINV;
+        _cr2_options |= USART_CR2_TXINV;
+    } else {
+        cr2 &= ~USART_CR2_TXINV;
+        _cr2_options &= ~USART_CR2_TXINV;
+    }
+    if (options & OPTION_SWAP) {
+        ret = false;
     }
 #elif defined(STM32F4) // STM32F4
     // F4 can do inversion by GPIO if enabled in hwdef.dat, using
@@ -1764,6 +1802,23 @@ bool UARTDriver::_set_options(uint16_t options)
 
     set_pushpull(options);
 
+#if defined(MX8MP)
+    // half-duplex (single wire) is not supported by the i.MX UART
+    if (options & OPTION_HDPLEX) {
+        ret = false;
+    }
+    if (cr2 == old_cr2 && cr3 == old_cr3) {
+        // no change
+        return ret;
+    }
+    if (_device_initialised) {
+        sercfg.cr2 = _cr2_options;
+        sercfg.cr3 = _cr3_options;
+        sdStop(sd);
+        sdStart(sd, &sercfg);
+    }
+    return ret;
+#else
     if (sd->usart->CR2 == cr2 &&
         sd->usart->CR3 == cr3) {
         // no change
@@ -1780,6 +1835,7 @@ bool UARTDriver::_set_options(uint16_t options)
     if (was_enabled) {
         sd->usart->CR1 |= USART_CR1_UE;
     }
+#endif // MX8MP
 #endif // HAL_USE_SERIAL == TRUE
     return ret;
 }

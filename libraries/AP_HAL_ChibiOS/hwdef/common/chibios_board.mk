@@ -128,6 +128,18 @@ endif
 
 CSRC = $(sort $(ALLCSRC))
 
+ifneq ($(findstring IMX8M,$(CHIBIOS_PLATFORM_MK)),)
+# NXP i.MX 8M Cortex-M7: no flash, no USB, own start-up and watchdog
+CSRC += $(HWDEF)/common/stubs.c \
+        $(HWDEF)/common/mx8mp_board.c \
+        $(HWDEF)/common/mx8mp_flash.c \
+        $(HWDEF)/common/malloc.c \
+        $(HWDEF)/common/hrt.c \
+        $(HWDEF)/common/stm32_util.c \
+        $(HWDEF)/common/bouncebuffer.c \
+        $(HWDEF)/common/mx8mp_watchdog.c \
+        $(HWDEF)/common/sysperf.c
+else
 CSRC += $(HWDEF)/common/stubs.c \
         $(HWDEF)/common/board.c \
         $(HWDEF)/common/usbcfg.c \
@@ -140,6 +152,7 @@ CSRC += $(HWDEF)/common/stubs.c \
         $(HWDEF)/common/bouncebuffer.c \
         $(HWDEF)/common/watchdog.c \
         $(HWDEF)/common/sysperf.c
+endif
 
 ifeq ($(USE_USB_MSD),yes)
 CSRC += $(CHIBIOS)/os/various/scsi_bindings/lib_scsi.c \
