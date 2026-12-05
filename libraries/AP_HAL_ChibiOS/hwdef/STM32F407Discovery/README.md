@@ -46,9 +46,13 @@ audio DAC sits on it.
 
 ## External sensors
 
-All sensors are powered from the board's 3V pin and use 3.3 V logic. SERIAL2
-defaults to GPS at 38400 baud; ArduPilot reconfigures a u-blox receiver from
-its 9600 baud default automatically.
+The IMU and barometer are powered from the board's 3V pin; a NEO-6M style
+GPS module is powered from 5V (it has its own regulator). All use 3.3 V logic.
+The ICM-20948 is clocked at up to 4 MHz because the breakout is on flying
+leads. SERIAL2 defaults to GPS at 38400 baud and ArduPilot reconfigures a
+u-blox receiver automatically. For a module that only streams NMEA at 9600
+baud, set `GPS1_TYPE=5` and `SERIAL2_BAUD=9`; ArduPilot then reports it as
+unhealthy until it sends at least 5 Hz.
 
 | Sensor pin                 | Board pin | Function     |
 |----------------------------|-----------|--------------|
