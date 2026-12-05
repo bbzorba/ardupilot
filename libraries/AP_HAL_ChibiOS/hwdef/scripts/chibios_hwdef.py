@@ -160,6 +160,19 @@ class ChibiOSHWDef(hwdef.HWDef):
         self.mcu_lib_cache[mcu] = lib
         return lib
 
+    def is_imx8m(self):
+        '''true for the real-time Cortex-M7 core of an NXP i.MX 8M applications
+        processor. There is no flash and no STM32-style GPIO/DMA: the image
+        runs from a DDR window and pads are configured through the IOMUXC'''
+        return self.mcu_series.startswith('MIMX8M')
+
+    def flash_base(self):
+        '''address the firmware image is linked at (before any reserve)'''
+        base = self.get_mcu_config('FLASH_BASE', False)
+        if base is None:
+            return 0x08000000
+        return base
+
     def setup_mcu_type_defaults(self):
         '''setup defaults for given mcu type'''
         lib = self.get_mcu_lib(self.mcu_type)
@@ -167,6 +180,9 @@ class ChibiOSHWDef(hwdef.HWDef):
             self.pincount = lib.pincount
         if self.mcu_series.startswith("STM32F1"):
             self.vtypes = self.f1_vtypes
+        elif self.is_imx8m():
+            # no GPIO register images: the board code programs the IOMUXC
+            self.vtypes = []
         else:
             self.vtypes = self.f4f7_vtypes
         self.ports = self.pincount.keys()
@@ -876,6 +892,9 @@ class ChibiOSHWDef(hwdef.HWDef):
               mcu_series.startswith('STM32G4') or
               mcu_series.startswith('STM32L4')):
             return [2] * (self.get_config('FLASH_SIZE_KB', type=int)//2)
+        elif self.is_imx8m():
+            # no flash: the "flash" is the DDR window the image is loaded to
+            return [self.get_config('FLASH_SIZE_KB', type=int)]
         else:
             raise Exception("Unsupported flash size MCU %s" % mcu_series)
 
@@ -1174,7 +1193,7 @@ class ChibiOSHWDef(hwdef.HWDef):
         flash_reserve_start = self.get_config(
             'FLASH_RESERVE_START_KB', default=16, type=int)
         f.write('\n// location of loaded firmware\n')
-        f.write('#define FLASH_LOAD_ADDRESS 0x%08x\n' % (0x08000000 + flash_reserve_start*1024))
+        f.write('#define FLASH_LOAD_ADDRESS 0x%08x\n' % (self.flash_base() + flash_reserve_start*1024))
         # can be no persistent parameters if no space allocated for them
         if not self.is_bootloader_fw() and flash_reserve_start == 0:
             f.write('#define HAL_ENABLE_SAVE_PERSISTENT_PARAMS 0\n')
@@ -1257,7 +1276,20 @@ class ChibiOSHWDef(hwdef.HWDef):
 
         f.write('\n// CPU serial number (12 bytes)\n')
         udid_start = self.get_mcu_config('UDID_START')
-        if udid_start is None:
+        if self.is_imx8m():
+            # unique ID fuses are not contiguous in OCOTP: the board code
+            # copies them to RAM at start-up
+            f.write('''#if !defined(_FROM_ASM_)
+#ifdef __cplusplus
+extern "C" unsigned char mx8mp_udid[12];
+#else
+extern unsigned char mx8mp_udid[12];
+#endif
+#endif
+#define UDID_START mx8mp_udid
+
+''')
+        elif udid_start is None:
             f.write('#define UDID_START UID_BASE\n\n')
         else:
             f.write('#define UDID_START 0x%08x\n\n' % udid_start)
@@ -1469,7 +1501,7 @@ class ChibiOSHWDef(hwdef.HWDef):
         ram_map = self.get_ram_map()
         instruction_ram = self.get_mcu_config('INSTRUCTION_RAM', False)
 
-        flash_base = 0x08000000 + flash_reserve_start * 1024
+        flash_base = self.flash_base() + flash_reserve_start * 1024
         ext_flash_base = 0x90000000 + ext_flash_reserve_start * 1024
         if instruction_ram is not None:
             instruction_ram_base = instruction_ram[0]
@@ -1959,7 +1991,7 @@ INCLUDE common.ld
                 f.write(
                     "#define HAL_%s_CONFIG { (BaseSequentialStream*) &SD%u, %u, false, "
                     % (dev, n, n))
-                if self.mcu_series.startswith("STM32F1"):
+                if self.mcu_series.startswith("STM32F1") or self.is_imx8m():
                     f.write("%s, %s, %s, %s, " % (tx_line, rx_line, rts_line, cts_line))
                 else:
                     f.write("STM32_%s_RX_DMA_CONFIG, STM32_%s_TX_DMA_CONFIG, %s, %s, %s, %s, " %
@@ -2684,7 +2716,7 @@ Please run: Tools/scripts/build_bootloaders.py %s
             # add in ADC3 on H7 to get MCU temperature and reference voltage
             self.periph_list.append('ADC3')
 
-        if self.get_config('DMA_NOMAP', required=False) is not None:
+        if self.get_config('DMA_NOMAP', required=False) is not None or self.is_imx8m():
             dma_unassigned, ordered_timers = [], []
         else:
             dma_unassigned, ordered_timers = dma_resolver.write_dma_header(
@@ -2792,6 +2824,8 @@ Please run: Tools/scripts/build_bootloaders.py %s
                     f.write("0")
                 f.write(")\n\n")
         self.write_alt_config(f)
+        if self.is_imx8m():
+            self.write_IOMUX_config(f)
 
         if not self.mcu_series.startswith("STM32F1"):
             dma_required = ['SPI*', 'ADC*']
@@ -2806,6 +2840,40 @@ Please run: Tools/scripts/build_bootloaders.py %s
         self.add_bootloader_defaults(f)
         self.add_iomcu_firmware_defaults(f)
         self.add_normal_firmware_defaults(f)
+
+    def write_IOMUX_config(self, f):
+        '''i.MX 8M: IOMUXC settings of every pin in the hwdef, applied by the
+        board code at start-up: {mux offset, mux mode, pad offset, pad control,
+        input select offset, input select value}'''
+        lib = self.get_mcu_lib(self.mcu_type)
+        iomux_map = getattr(lib, 'IOMUX_map', {})
+        daisy_map = getattr(lib, 'IOMUX_daisy', {})
+        GPIO_ALT = 5
+        # hysteresis + pull enable (pull-up), medium drive
+        default_pad = 0x146
+        entries = []
+        for label in sorted(self.bylabel.keys()):
+            p = self.bylabel[label]
+            if p.portpin not in iomux_map:
+                self.error("No IOMUXC data for %s (%s)" % (p.portpin, label))
+            mux_off, pad_off = iomux_map[p.portpin]
+            if p.af is not None:
+                mode = p.af
+                sel_off, sel_val = daisy_map.get(p.portpin + ':' + p.label, (0, 0))
+            else:
+                mode = GPIO_ALT
+                sel_off, sel_val = (0, 0)
+            pad = default_pad
+            for e in p.extra:
+                if e.startswith('PAD(') and e.endswith(')'):
+                    pad = int(e[4:-1], 0)
+            entries.append('{ 0x%03x, %u, 0x%03x, 0x%03x, 0x%03x, 0x%x } /* %s %s */' % (
+                mux_off, mode, pad_off, pad, sel_off, sel_val, p.portpin, label))
+        f.write('\n// IOMUXC: {mux, mode, pad, pad control, input select, value}\n')
+        f.write('#define HAL_IOMUX_TABLE \\\n')
+        for e in entries:
+            f.write('   %s, \\\n' % e)
+        f.write('\n')
 
     def build_peripheral_list(self):
         '''build a list of peripherals for DMA resolver to work on'''
