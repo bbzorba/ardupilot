@@ -37,6 +37,9 @@ PA14 JTCK-SWCLK SWD
 # SERIAL0: USB, SERIAL1: USART2 telem, SERIAL2: USART3 GPS
 SERIAL_ORDER OTG1 USART2 USART3
 define DEFAULT_SERIAL2_PROTOCOL SerialProtocol_GPS
+# Cheap NEO-6M modules default to NMEA at 9600 and may not accept UBX
+# configuration, so keep the NMEA driver (dropped by default on 1 MB boards)
+define AP_GPS_NMEA_ENABLED 1
 define DEFAULT_SERIAL2_BAUD 38
 
 PA2 USART2_TX USART2
