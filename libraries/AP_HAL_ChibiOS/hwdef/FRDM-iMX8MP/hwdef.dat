@@ -29,8 +29,10 @@ PE29 UART4_TX UART4
 define HAL_USE_USB FALSE
 define HAL_USE_SERIAL_USB FALSE
 
-# no persistent storage yet (parameters live in RAM)
+# no persistent storage yet: parameters keep their defaults and saving
+# them is a no-op (without this the HAL panics with no storage backend)
 define HAL_STORAGE_SIZE 16384
+define HAL_USE_EMPTY_STORAGE 1
 
 # no sensors on the board itself yet
 define HAL_INS_DEFAULT HAL_INS_NONE
