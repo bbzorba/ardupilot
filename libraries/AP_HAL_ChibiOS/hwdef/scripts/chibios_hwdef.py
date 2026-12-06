@@ -1955,6 +1955,11 @@ INCLUDE common.ld
                 n = int(dev[5:])
             elif dev.startswith('OTG'):
                 n = int(dev[3:])
+            elif dev.startswith('RPMSG') and self.is_imx8m():
+                # RPMsg link to Linux in shared memory: no pins, serial
+                # driver instance SDR<n>
+                n = int(dev[5:])
+                f.write('#define MX8MP_SERIAL_USE_%s TRUE\n' % dev)
             elif dev.startswith('EMPTY'):
                 devlist.append('{}')
                 continue
@@ -1991,8 +1996,8 @@ INCLUDE common.ld
             else:
                 need_uart_driver = True
                 f.write(
-                    "#define HAL_%s_CONFIG { (BaseSequentialStream*) &SD%u, %u, false, "
-                    % (dev, n, n))
+                    "#define HAL_%s_CONFIG { (BaseSequentialStream*) &SD%s%u, %u, false, "
+                    % (dev, 'R' if dev.startswith('RPMSG') else '', n, n))
                 if self.mcu_series.startswith("STM32F1") or self.is_imx8m():
                     f.write("%s, %s, %s, %s, " % (tx_line, rx_line, rts_line, cts_line))
                 else:

@@ -55,6 +55,18 @@
 #define MX8MP_SERIAL_UART_IRQ_PRIORITY      12
 
 /*
+ * Serial queues: RPMsg messages carry up to 496 bytes each, more than the
+ * 256 byte default; there is RAM to spare.
+ */
+#define SERIAL_BUFFERS_SIZE                 1024
+
+/*
+ * RPMsg link to Linux (SDR1, MX8MP_SERIAL_USE_RPMSG1 comes from the hwdef
+ * generator): polling thread above the UART threads, like the main loop's.
+ */
+#define MX8MP_RPMSG_THREAD_PRIORITY         181
+
+/*
  * Drivers this port does not have (yet).
  */
 #define HAL_USE_ADC                         FALSE
