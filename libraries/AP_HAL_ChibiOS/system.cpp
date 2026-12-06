@@ -86,6 +86,11 @@ extern "C"
 {
 #define bkpt() __asm volatile("BKPT #0\n")
 
+#if defined(MX8MP)
+// i.MX 8M Plus M7: record the fault where Linux can read it, then restart the M7
+void mx8mp_fault_reset(uint32_t exc_return) __attribute__((noreturn));
+#endif
+
 #if AP_USB_DEBUG_ENABLED
 #define HardFault_Handler AP_HardFault_Handler
 #define BusFault_Handler AP_BusFault_Handler
@@ -159,6 +164,9 @@ void HardFault_Handler(void) {
     }
 #endif
     //Cause debugger to stop. Ignored if no debugger is attached
+#if defined(MX8MP)
+    mx8mp_fault_reset((uint32_t)__builtin_return_address(0));
+#endif
     while(1) {}
 }
 
@@ -204,6 +212,9 @@ void UsageFault_Handler(void) {
 #endif
 
     //Cause debugger to stop. Ignored if no debugger is attached
+#if defined(MX8MP)
+    mx8mp_fault_reset((uint32_t)__builtin_return_address(0));
+#endif
     while(1) {}
 }
 
@@ -245,6 +256,9 @@ void MemManage_Handler(void) {
     save_fault_watchdog(__LINE__, faultType, faultAddress, (uint32_t)ctx.lr_thd);
 #endif
 
+#if defined(MX8MP)
+    mx8mp_fault_reset((uint32_t)__builtin_return_address(0));
+#endif
     while(1) {}
 }
 #else

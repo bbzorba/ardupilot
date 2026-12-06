@@ -833,12 +833,21 @@ extern "C" {
  * in the dcache
  */
 #ifndef CH_CFG_SYSTEM_HALT_HOOK
+#if defined(MX8MP)
+// i.MX 8M Plus M7: record the halt reason where Linux can read it, then
+// restart the M7 instead of looping with interrupts off
+#define CH_CFG_SYSTEM_HALT_HOOK(reason) do {                               \
+        extern void mx8mp_halt_reset(const char *msg); \
+        mx8mp_halt_reset(reason); \
+} while(0)
+#else
 #define CH_CFG_SYSTEM_HALT_HOOK(reason) do {                               \
         extern void memory_flush_all(void); \
         memory_flush_all(); \
         extern void system_halt_hook(void); \
         system_halt_hook(); \
 } while(0)
+#endif
 #endif
 
 /**
