@@ -26,7 +26,9 @@
 #include "Device.h"
 
 #ifndef HAL_SPI_SCK_SAVE_RESTORE
-#define HAL_SPI_SCK_SAVE_RESTORE !defined(STM32F1)
+// the i.MX 8M Plus SCLK pad is muxed through the IOMUXC, there is no PAL
+// alternate mode to save and restore
+#define HAL_SPI_SCK_SAVE_RESTORE (!defined(STM32F1) && !defined(MX8MP))
 #endif
 
 namespace ChibiOS {

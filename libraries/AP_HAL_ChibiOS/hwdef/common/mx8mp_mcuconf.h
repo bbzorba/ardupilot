@@ -67,12 +67,27 @@
 #define MX8MP_RPMSG_THREAD_PRIORITY         181
 
 /*
+ * SPI driver: ECSPI1..3 are SPID1..SPID3. The hwdef generator writes
+ * MX8MP_SPI_USE_ECSPI<n> TRUE for every SPI<n> bus of the hwdef (and sets
+ * HAL_USE_SPI FALSE when it has no SPIDEV lines). Interrupt driven, no DMA.
+ */
+#ifndef MX8MP_SPI_USE_ECSPI1
+#define MX8MP_SPI_USE_ECSPI1                FALSE
+#endif
+#ifndef MX8MP_SPI_USE_ECSPI2
+#define MX8MP_SPI_USE_ECSPI2                FALSE
+#endif
+#ifndef MX8MP_SPI_USE_ECSPI3
+#define MX8MP_SPI_USE_ECSPI3                FALSE
+#endif
+#define MX8MP_SPI_IRQ_PRIORITY              10
+
+/*
  * Drivers this port does not have (yet).
  */
 #define HAL_USE_ADC                         FALSE
 #define HAL_USE_PWM                         FALSE
 #define HAL_USE_ICU                         FALSE
-#define HAL_USE_SPI                         FALSE
 #define HAL_USE_I2C                         FALSE
 #define HAL_USE_CAN                         FALSE
 #define HAL_USE_SDC                         FALSE

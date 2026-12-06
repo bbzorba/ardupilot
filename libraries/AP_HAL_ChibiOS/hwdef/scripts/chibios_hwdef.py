@@ -1695,6 +1695,12 @@ INCLUDE common.ld
             devlist.append('HAL_SPI%u_CONFIG' % n)
             sck_pin = self.bylabel['SPI%s_SCK' % n]
             sck_line = 'PAL_LINE(GPIO%s,%uU)' % (sck_pin.port, sck_pin.pin)
+            if self.is_imx8m():
+                # SPI<n> is ECSPI<n>, SPID<n>; interrupt driven, no DMA
+                f.write(
+                    '#define HAL_SPI%u_CONFIG { &SPID%u, %u, SHARED_DMA_NONE, SHARED_DMA_NONE, %s }\n'
+                    % (n, n, n, sck_line))
+                continue
             f.write(
                 '#define HAL_SPI%u_CONFIG { &SPID%u, %u, STM32_SPI_SPI%u_DMA_STREAMS, %s }\n'
                 % (n, n, n, n, sck_line))
@@ -2610,7 +2616,13 @@ Please run: Tools/scripts/build_bootloaders.py %s
                 f.write('#define %s TRUE\n' % dstr)
                 f.write('#endif\n')
             if type.startswith('SPI'):
-                f.write('#define STM32_SPI_USE_%s                  TRUE\n' % type)
+                if self.is_imx8m():
+                    # SPI<n> is ECSPI<n>
+                    if type not in ('SPI1', 'SPI2', 'SPI3'):
+                        self.error("i.MX 8M has only SPI1..SPI3 (ECSPI1..3), not %s" % type)
+                    f.write('#define MX8MP_SPI_USE_ECSPI%s                  TRUE\n' % type[3:])
+                else:
+                    f.write('#define STM32_SPI_USE_%s                  TRUE\n' % type)
             if type.startswith('I2C'):
                 f.write('#define STM32_I2C_USE_%s                  TRUE\n' % type)
             if type.startswith('QUADSPI'):
@@ -2861,6 +2873,9 @@ Please run: Tools/scripts/build_bootloaders.py %s
         entries = []
         for label in sorted(self.bylabel.keys()):
             p = self.bylabel[label]
+            if p.label != label:
+                # alias added for the DMA resolver (SPI<n>_RX/TX)
+                continue
             if p.portpin not in iomux_map:
                 self.error("No IOMUXC data for %s (%s)" % (p.portpin, label))
             mux_off, pad_off = iomux_map[p.portpin]
@@ -2879,6 +2894,21 @@ Please run: Tools/scripts/build_bootloaders.py %s
         f.write('\n// IOMUXC: {mux, mode, pad, pad control, input select, value}\n')
         f.write('#define HAL_IOMUX_TABLE \\\n')
         for e in entries:
+            f.write('   %s, \\\n' % e)
+        f.write('\n')
+
+        # GPIO pads that are outputs (chip selects, OUTPUT pins): the level
+        # is written before the pad is made an output, so it never glitches
+        gpio_entries = []
+        for label in sorted(self.bylabel.keys()):
+            p = self.bylabel[label]
+            if p.af is not None or p.get_MODER_value() != 'OUTPUT':
+                continue
+            gpio_entries.append('{ GPIO%s, %u, %u } /* %s %s */' % (
+                p.port, p.pin, 1 if p.get_ODR_value() == 'HIGH' else 0, p.portpin, label))
+        f.write('// GPIO outputs: {bank, pad, initial level}\n')
+        f.write('#define HAL_GPIO_OUTPUT_TABLE \\\n')
+        for e in gpio_entries:
             f.write('   %s, \\\n' % e)
         f.write('\n')
 

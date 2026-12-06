@@ -40,6 +40,20 @@ struct mx8mp_iomux {
 
 static const struct mx8mp_iomux iomux_table[] = { HAL_IOMUX_TABLE };
 
+#ifndef HAL_GPIO_OUTPUT_TABLE
+#define HAL_GPIO_OUTPUT_TABLE
+#endif
+
+// GPIO pads driven by the M7 from the start (chip selects and the like)
+struct mx8mp_gpio_out {
+    mx8mp_gpio_t *port;
+    uint8_t pad;
+    uint8_t level;
+};
+
+// the table ends with a NULL port
+static const struct mx8mp_gpio_out gpio_out_table[] = { HAL_GPIO_OUTPUT_TABLE { NULL, 0, 0 } };
+
 /*
   12 byte serial number: the 64 bit unique ID from the OCOTP shadow
   registers (TESTER0/TESTER1), padded with zero. The OCOTP clock gate is
@@ -83,10 +97,22 @@ void boardInit(void)
     const uint32_t uid[3] = { OCOTP_TESTER0, OCOTP_TESTER1, 0 };
     memcpy(mx8mp_udid, uid, sizeof(mx8mp_udid));
 
+    // initial output levels first, so that a pad never shows a wrong level
+    // when it becomes an output below
+    for (const struct mx8mp_gpio_out *g = gpio_out_table; g->port != NULL; g++) {
+        if (g->level) {
+            g->port->DR |= (1U << g->pad);
+        } else {
+            g->port->DR &= ~(1U << g->pad);
+        }
+    }
     for (uint32_t i = 0; i < sizeof(iomux_table) / sizeof(iomux_table[0]); i++) {
         const struct mx8mp_iomux *m = &iomux_table[i];
         mx8mp_iomuxc_set(m->mux_off, m->mode, m->pad_off, m->pad_ctl,
                          m->sel_off, m->sel_val);
+    }
+    for (const struct mx8mp_gpio_out *g = gpio_out_table; g->port != NULL; g++) {
+        g->port->GDIR |= (1U << g->pad);
     }
     HAL_BOARD_INIT_HOOK_CALL
 }

@@ -44,6 +44,21 @@ extern const AP_HAL::HAL& hal;
 #define SPI5_CLOCK  STM32_SPI5CLK
 #define SPI6_CLOCK  STM32_SPI6CLK
 
+#elif defined(MX8MP)
+// i.MX 8M Plus ECSPI: CONFIGREG channel 0 clock polarity and phase bits
+#define SPIDEV_MODE0    0
+#define SPIDEV_MODE1    MX8MP_ECSPI_CFG_SCLK_PHA
+#define SPIDEV_MODE2    MX8MP_ECSPI_CFG_SCLK_POL
+#define SPIDEV_MODE3    (MX8MP_ECSPI_CFG_SCLK_POL | MX8MP_ECSPI_CFG_SCLK_PHA)
+
+// all ECSPI clock roots run from the 24 MHz oscillator
+#define SPI1_CLOCK  MX8MP_PERCLK
+#define SPI2_CLOCK  MX8MP_PERCLK
+#define SPI3_CLOCK  MX8MP_PERCLK
+#define SPI4_CLOCK  MX8MP_PERCLK
+#define SPI5_CLOCK  MX8MP_PERCLK
+#define SPI6_CLOCK  MX8MP_PERCLK
+
 #else // F4 and F7
 #define SPIDEV_MODE0    0
 #define SPIDEV_MODE1    SPI_CR1_CPHA
@@ -80,11 +95,16 @@ SPIBus::SPIBus(uint8_t _bus) :
 {
     chMtxObjectInit(&dma_lock);
 
+#if AP_HAL_SHARED_DMA_ENABLED
     // allow for sharing of DMA channels with other peripherals
     dma_handle = NEW_NOTHROW Shared_DMA(spi_devices[bus].dma_channel_tx,
                                 spi_devices[bus].dma_channel_rx,
                                 FUNCTOR_BIND_MEMBER(&SPIBus::dma_allocate, void, Shared_DMA *),
                                 FUNCTOR_BIND_MEMBER(&SPIBus::dma_deallocate, void, Shared_DMA *));
+#else
+    // no DMA, nothing to share
+    dma_handle = nullptr;
+#endif
 
     // remember the SCK line for stop_peripheral()/start_peripheral()
 #if HAL_SPI_SCK_SAVE_RESTORE
@@ -281,6 +301,36 @@ bool SPIDevice::clock_pulse(uint32_t n)
 
 uint32_t SPIDevice::derive_freq_flag_bus(uint8_t busid, uint32_t _frequency)
 {
+#if defined(MX8MP)
+    /*
+      ECSPI: SCLK = clock / ((pre+1) * 2^post), pre = 0..15, post = 0..15.
+      Find the highest SCLK that does not exceed the requested
+      frequency. The result is the pre and post divider bit fields of
+      CONREG. If even the largest divider is too fast we use it anyway.
+     */
+    const uint32_t spi_clock = (busid > 0 && uint8_t(busid-1) < ARRAY_SIZE(bus_clocks)) ?
+        bus_clocks[busid-1] : SPI1_CLOCK;
+    const uint32_t target = (_frequency > 0) ? _frequency : 1;
+    uint32_t best_freq = 0;
+    uint32_t best_flag = MX8MP_ECSPI_DIV(16, 15);
+    for (uint8_t post = 0; post < 16; post++) {
+        // smallest pre divider (1..16) that brings us to or below the target
+        const uint32_t post_clock = spi_clock >> post;
+        uint32_t pre = (post_clock + target - 1) / target;
+        if (pre < 1) {
+            pre = 1;
+        }
+        if (pre > 16) {
+            continue;
+        }
+        const uint32_t freq = post_clock / pre;
+        if (freq > best_freq) {
+            best_freq = freq;
+            best_flag = MX8MP_ECSPI_DIV(pre, post);
+        }
+    }
+    return best_flag;
+#else
     uint32_t spi_clock_freq = SPI1_CLOCK;
     if (busid > 0 && uint8_t(busid-1) < ARRAY_SIZE(bus_clocks)) {
         spi_clock_freq = bus_clocks[busid-1] / 2;
@@ -301,6 +351,7 @@ uint32_t SPIDevice::derive_freq_flag_bus(uint8_t busid, uint32_t _frequency)
 #else
     return i * SPI_CR1_BR_0;
 #endif
+#endif // MX8MP
 }
 
 uint32_t SPIDevice::derive_freq_flag(uint32_t _frequency)
@@ -417,6 +468,7 @@ void SPIBus::start_peripheral(void)
 /* restore the SPI clock without using RTOS or DMA services */
 void SPIBus::crashdump_prepare_peripheral(void)
 {
+#if !defined(MX8MP)  // the ECSPI clock gates stay on
     const auto &sbus = spi_devices[bus];
 #if STM32_SPI_USE_SPI1
     if (sbus.driver == &SPID1) {
@@ -448,6 +500,7 @@ void SPIBus::crashdump_prepare_peripheral(void)
         rccEnableSPI6(true);
     }
 #endif
+#endif // !MX8MP
 }
 
 /* restore SCK after the crash dump path has configured the SPI peripheral */
@@ -478,9 +531,13 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
         }
         spiReleaseBus(spi_devices[device_desc.bus].driver);              /* Ownership release.               */
         cs_forced = false;
+#if AP_HAL_SHARED_DMA_ENABLED
         bus.dma_handle->unlock();
+#endif
     } else {
+#if AP_HAL_SHARED_DMA_ENABLED
         bus.dma_handle->lock();
+#endif
         spiAcquireBus(spi_devices[device_desc.bus].driver);              /* Acquire ownership of the bus.    */
         bus.spicfg.ssport = PAL_PORT(device_desc.pal_line);
         bus.spicfg.sspad = PAL_PAD(device_desc.pal_line);
@@ -495,6 +552,9 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
         if (bus.spicfg.dummyrx == nullptr) {
             bus.spicfg.dummyrx = (uint32_t *)malloc_dma(4);
         }
+#elif defined(MX8MP)
+        bus.spicfg.clkdiv = freq_flag;
+        bus.spicfg.mode = device_desc.mode;
 #else
         bus.spicfg.cr1 = (uint16_t)(freq_flag | device_desc.mode);
         bus.spicfg.cr2 = 0;
@@ -608,6 +668,8 @@ void SPIDevice::test_clock_freq(void)
         // use a clock divisor of 256 for maximum resolution
 #if defined(STM32H7)
         spicfg.cfg1 = derive_freq_flag_bus(spi_devices[i].busid, target_freq);
+#elif defined(MX8MP)
+        spicfg.clkdiv = derive_freq_flag_bus(spi_devices[i].busid, target_freq);
 #else
         spicfg.cr1 = derive_freq_flag_bus(spi_devices[i].busid, target_freq);
 #endif
