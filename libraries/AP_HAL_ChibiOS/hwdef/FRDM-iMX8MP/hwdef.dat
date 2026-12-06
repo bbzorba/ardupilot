@@ -98,9 +98,11 @@ define AP_CRASHDUMP_FLASH_ENABLED 0
 define AP_CRASHDUMP_FATFS_ENABLED 0
 define AP_WATCHDOG_LOCKUP_DETECT_ENABLED 0
 
-# stack margins: the measured use in @SYS/threads.txt was ISR 1416/1536,
-# timer 1884/1976, rcout 916/952, UART_RX 1108/1208 bytes. DDR is plentiful
-# (7.9 MB free), so give every one at least 50% headroom.
+# stacks: raised from ISR 1536, timer 1976, rcout 952, UART_RX 1208 bytes
+# after misreading @SYS/threads.txt (it lists FREE/total bytes: 1416/1536 means
+# 120 bytes used, not 1416). The raised sizes are generous but harmless (DDR:
+# 7.9 MB free); the real stack problem was the 1 KB RPMsg thread (ChibiOS
+# mx8mp_rpmsg.c, now 2 KB and pattern-filled).
 MAIN_STACK 0x1000
 define TIMER_THD_WA_SIZE 4096
 define RCOUT_THD_WA_SIZE 2048
