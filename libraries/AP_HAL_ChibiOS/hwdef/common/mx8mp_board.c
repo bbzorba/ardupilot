@@ -48,7 +48,7 @@ static const struct mx8mp_iomux iomux_table[] = { HAL_IOMUX_TABLE };
 #define OCOTP_BASE      0x30350000U
 #define OCOTP_TESTER0   (*(volatile uint32_t *)(OCOTP_BASE + 0x410U))
 #define OCOTP_TESTER1   (*(volatile uint32_t *)(OCOTP_BASE + 0x420U))
-unsigned char mx8mp_udid[12];
+unsigned char mx8mp_udid[12] __attribute__((aligned(4)));
 
 /*
   runs before .data/.bss are set up: register writes only

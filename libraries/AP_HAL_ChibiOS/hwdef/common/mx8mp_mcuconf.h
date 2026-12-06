@@ -72,6 +72,7 @@
 #define HAL_USE_USB                         FALSE
 #define HAL_USE_SERIAL_USB                  FALSE
 #define HAL_USE_EFL                         FALSE
+#undef HAL_USE_MAC
 #define HAL_USE_MAC                         FALSE
 
 /*

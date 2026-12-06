@@ -30,8 +30,11 @@ mcu = {
     # ram map, as list of (address, size-kb, flags)
     # flags of 1 means DMA-capable
     # flags of 2 means faster memory for CPU intensive work
+    # the last KB of the window (0x80FFFC00) is kept out of the RAM map: it
+    # holds the reboot flags shared by the bootloader and the firmware,
+    # like the RTC backup registers of an STM32
     'RAM_MAP' : [
-        (0x80800000, 8192, 1), # DDR window, cached (MPU)
+        (0x80800000, 8191, 1), # DDR window, cached (MPU)
     ],
 
     'EXPECTED_CLOCK' : 800000000,
@@ -44,6 +47,8 @@ mcu = {
         'HAL_HAVE_HARDWARE_DOUBLE' : '1',
         'MX8MP' : '1',
         'HAL_USE_HW_RNG' : 'FALSE',
+        'MX8MP_FLASH_BASE' : '0x80100000U',
+        'MX8MP_BKP_BASE' : '0x80FFFC00U',
     }
 }
 

@@ -216,6 +216,30 @@ uint32_t get_fattime()
 
 #if AP_FASTBOOT_ENABLED
 
+#if defined(MX8MP)
+/*
+  no RTC backup registers on the i.MX 8M Plus M7: use a DDR area outside
+  the RAM map that an M7 reset leaves alone (MX8MP_BKP_BASE, see
+  MIMX8ML8.py)
+ */
+void get_rtc_backup(uint8_t idx, uint32_t *v, uint8_t n)
+{
+    while (n--) {
+        *v++ = ((volatile uint32_t *)MX8MP_BKP_BASE)[idx++];
+    }
+}
+
+void set_rtc_backup(uint8_t idx, const uint32_t *v, uint8_t n)
+{
+    volatile uint32_t *bkp = (volatile uint32_t *)MX8MP_BKP_BASE;
+    const uint8_t first = idx & ~7U;
+    while (n--) {
+        bkp[idx++] = *v++;
+    }
+    // write back now: the next reader may be the bootloader after a reset
+    SCB_CleanDCache_by_Addr((uint32_t *)&bkp[first], 32 * ((idx - first + 7U) / 8U));
+}
+#else
 // get RTC backup registers starting at given idx
 void get_rtc_backup(uint8_t idx, uint32_t *v, uint8_t n)
 {
@@ -259,6 +283,8 @@ void set_rtc_backup(uint8_t idx, const uint32_t *v, uint8_t n)
 #endif
     }
 }
+
+#endif // MX8MP
 
 // see if RTC registers is setup for a fast reboot
 enum rtc_boot_magic check_fast_reboot(void)

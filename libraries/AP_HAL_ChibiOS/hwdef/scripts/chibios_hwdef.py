@@ -893,8 +893,9 @@ class ChibiOSHWDef(hwdef.HWDef):
               mcu_series.startswith('STM32L4')):
             return [2] * (self.get_config('FLASH_SIZE_KB', type=int)//2)
         elif self.is_imx8m():
-            # no flash: the "flash" is the DDR window the image is loaded to
-            return [self.get_config('FLASH_SIZE_KB', type=int)]
+            # no flash: the "flash" is the DDR window the image is loaded to,
+            # split into 128 KB pages (the bootloader takes the first one)
+            return [128] * (self.get_config('FLASH_SIZE_KB', type=int)//128)
         else:
             raise Exception("Unsupported flash size MCU %s" % mcu_series)
 
@@ -1193,6 +1194,7 @@ class ChibiOSHWDef(hwdef.HWDef):
         flash_reserve_start = self.get_config(
             'FLASH_RESERVE_START_KB', default=16, type=int)
         f.write('\n// location of loaded firmware\n')
+        f.write('#define HAL_FLASH_BASE 0x%08x\n' % self.flash_base())
         f.write('#define FLASH_LOAD_ADDRESS 0x%08x\n' % (self.flash_base() + flash_reserve_start*1024))
         # can be no persistent parameters if no space allocated for them
         if not self.is_bootloader_fw() and flash_reserve_start == 0:
@@ -1286,7 +1288,7 @@ extern "C" unsigned char mx8mp_udid[12];
 extern unsigned char mx8mp_udid[12];
 #endif
 #endif
-#define UDID_START mx8mp_udid
+#define UDID_START ((uint32_t)mx8mp_udid)
 
 ''')
         elif udid_start is None:

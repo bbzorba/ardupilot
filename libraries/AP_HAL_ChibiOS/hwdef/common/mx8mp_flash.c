@@ -15,41 +15,69 @@
 /*
   flash API for the NXP i.MX 8M Plus Cortex-M7 (replaces flash.c)
 
-  The M7 has no flash of its own: the firmware is copied into a DDR window
-  by the A53 side and persistent storage has to go through Linux. There
-  are no pages to erase or program.
+  The M7 has no flash of its own. Its "flash" is the DDR window that U-Boot
+  loads the firmware into (MX8MP_FLASH_BASE, BOARD_FLASH_SIZE KB), split
+  into 128 KB pages so the bootloader can keep the first one and program
+  the rest like STM32 flash: erasing fills a page with 0xFF and writing
+  copies the data. Every change is written back from the data cache, so
+  the next stage (or the instruction fetch after a jump) sees it in DDR.
+
+  The window is lost on power-off. A firmware uploaded through the
+  bootloader lasts until then; the one in the Linux boot partition is
+  loaded again at the next power-on.
  */
+#include "hal.h"
 #include "flash.h"
+#include <string.h>
+
+#define MX8MP_FLASH_PAGE_SIZE   (128U * 1024U)
+#define MX8MP_FLASH_NUM_PAGES   ((BOARD_FLASH_SIZE * 1024U) / MX8MP_FLASH_PAGE_SIZE)
+
+static void clean_dcache(uint32_t addr, uint32_t len)
+{
+    const uint32_t start = addr & ~31U;
+    SCB_CleanDCache_by_Addr((uint32_t *)start, (int32_t)((addr + len) - start));
+}
 
 uint32_t stm32_flash_getpageaddr(uint32_t page)
 {
-    (void)page;
-    return 0;
+    if (page >= MX8MP_FLASH_NUM_PAGES) {
+        return 0;
+    }
+    return MX8MP_FLASH_BASE + page * MX8MP_FLASH_PAGE_SIZE;
 }
 
 uint32_t stm32_flash_getpagesize(uint32_t page)
 {
     (void)page;
-    return 0;
+    return MX8MP_FLASH_PAGE_SIZE;
 }
 
 uint32_t stm32_flash_getnumpages(void)
 {
-    return 0;
+    return MX8MP_FLASH_NUM_PAGES;
 }
 
 bool stm32_flash_erasepage(uint32_t page)
 {
-    (void)page;
-    return false;
+    const uint32_t addr = stm32_flash_getpageaddr(page);
+    if (addr == 0) {
+        return false;
+    }
+    memset((void *)addr, 0xFF, MX8MP_FLASH_PAGE_SIZE);
+    clean_dcache(addr, MX8MP_FLASH_PAGE_SIZE);
+    return true;
 }
 
 bool stm32_flash_write(uint32_t addr, const void *buf, uint32_t count)
 {
-    (void)addr;
-    (void)buf;
-    (void)count;
-    return false;
+    const uint32_t end = MX8MP_FLASH_BASE + MX8MP_FLASH_NUM_PAGES * MX8MP_FLASH_PAGE_SIZE;
+    if (addr < MX8MP_FLASH_BASE || count > end - addr) {
+        return false;
+    }
+    memcpy((void *)addr, buf, count);
+    clean_dcache(addr, count);
+    return memcmp((const void *)addr, buf, count) == 0;
 }
 
 void stm32_flash_keep_unlocked(bool set)
@@ -59,8 +87,17 @@ void stm32_flash_keep_unlocked(bool set)
 
 bool stm32_flash_ispageerased(uint32_t page)
 {
-    (void)page;
-    return false;
+    const uint32_t addr = stm32_flash_getpageaddr(page);
+    if (addr == 0) {
+        return false;
+    }
+    const uint32_t *p = (const uint32_t *)addr;
+    for (uint32_t i = 0; i < MX8MP_FLASH_PAGE_SIZE / 4U; i++) {
+        if (p[i] != 0xFFFFFFFFU) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void stm32_flash_protect_flash(bool bootloader, bool protect)
