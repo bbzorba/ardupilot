@@ -153,6 +153,19 @@ if args.omit_ardupilot_keys:
     # If the user has requested to omit ardupilot keys, ensure it is forwarded to the make_secure_bl program
     additional_args.append("--omit-ardupilot-keys")
 
+def flash_base(board):
+    '''address the bootloader is linked at, from the generated hwdef.h'''
+    try:
+        with open('build/%s/hwdef.h' % board) as f:
+            for line in f:
+                m = re.match(r'#define HAL_FLASH_BASE (0x[0-9a-fA-F]+)', line)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return "0x08000000"
+
+
 # check that the user-supplied board pattern matches something; if not, warn and exit
 for board in board_list:
     if not fnmatch.fnmatch(board, args.pattern):
@@ -179,7 +192,7 @@ for board in board_list:
         if not run_program(["./Tools/scripts/signing/make_secure_bl.py", *additional_args, elf_file] + args.signing_key):
             print("Failed to sign ELF bootloader for %s" % board)
             sys.exit(1)
-    if not run_program([sys.executable, "Tools/scripts/bin2hex.py", "--offset", "0x08000000", bl_file, hex_file]):
+    if not run_program([sys.executable, "Tools/scripts/bin2hex.py", "--offset", flash_base(board), bl_file, hex_file]):
         failed_boards.add(board)
         continue
     print("Created %s" % hex_file)
