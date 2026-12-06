@@ -1656,7 +1656,15 @@ INCLUDE common.ld
                 self.error("Bad SPI bus in SPIDEV line %s" % dev)
             if not devid.startswith('DEVID') or not self.is_int(devid[5:]):
                 self.error("Bad DEVID in SPIDEV line %s" % dev)
-            if cs not in self.bylabel or not self.bylabel[cs].is_CS():
+            hwcs = False
+            if cs == 'HWCS0':
+                # i.MX 8M: the ECSPI drives its own SS0 pad, which must be
+                # defined as SPI<n>_CS on this bus
+                hwcs = True
+                cs = 'SPI%s_CS' % bus[3:]
+                if not self.is_imx8m() or cs not in self.bylabel or self.bylabel[cs].af is None:
+                    self.error("HWCS0 needs an i.MX 8M and a %s pin in SPIDEV line %s" % (cs, dev))
+            elif cs not in self.bylabel or not self.bylabel[cs].is_CS():
                 self.error("Bad CS pin in SPIDEV line %s" % dev)
             if mode not in ['MODE0', 'MODE1', 'MODE2', 'MODE3']:
                 self.error("Bad MODE in SPIDEV line %s" % dev)
@@ -1669,9 +1677,9 @@ INCLUDE common.ld
             pal_line = 'PAL_LINE(GPIO%s,%uU)' % (cs_pin.port, cs_pin.pin)
             devidx = len(devlist)
             f.write(
-                '#define HAL_SPI_DEVICE%-2u SPIDesc(%-17s, %2u, %2u, %-19s, SPIDEV_%s, %7s, %7s)\n'
+                '#define HAL_SPI_DEVICE%-2u SPIDesc(%-17s, %2u, %2u, %-19s, SPIDEV_%s, %7s, %7s%s)\n'
                 % (devidx, name, self.spi_list.index(bus), int(devid[5:]), pal_line,
-                   mode, lowspeed, highspeed))
+                   mode, lowspeed, highspeed, ', true' if hwcs else ''))
             devlist.append('HAL_SPI_DEVICE%u' % devidx)
         self.write_device_table(f, 'spi devices', 'HAL_SPI_DEVICE_LIST', devlist)
         for dev in self.spidev:
@@ -1696,10 +1704,22 @@ INCLUDE common.ld
             sck_pin = self.bylabel['SPI%s_SCK' % n]
             sck_line = 'PAL_LINE(GPIO%s,%uU)' % (sck_pin.port, sck_pin.pin)
             if self.is_imx8m():
-                # SPI<n> is ECSPI<n>, SPID<n>; interrupt driven, no DMA
+                # SPI<n> is ECSPI<n>, SPID<n>; interrupt driven, no DMA.
+                # The last two fields are the IOMUXC mux register offset and
+                # the mux mode of the SS0 pad when it is the ECSPI's SS0
+                # (SPI<n>_CS pin): devices with a GPIO chip select park the
+                # pad as a GPIO, so that the ECSPI does not select the
+                # device on the hardware SS0 while it talks to another one.
+                ss_off = 0
+                ss_mode = 0
+                ss_pin = self.bylabel.get('SPI%u_CS' % n)
+                if ss_pin is not None and ss_pin.af is not None:
+                    lib = self.get_mcu_lib(self.mcu_type)
+                    ss_off = lib.IOMUX_map[ss_pin.portpin][0]
+                    ss_mode = ss_pin.af
                 f.write(
-                    '#define HAL_SPI%u_CONFIG { &SPID%u, %u, SHARED_DMA_NONE, SHARED_DMA_NONE, %s }\n'
-                    % (n, n, n, sck_line))
+                    '#define HAL_SPI%u_CONFIG { &SPID%u, %u, SHARED_DMA_NONE, SHARED_DMA_NONE, %s, 0x%x, %u }\n'
+                    % (n, n, n, sck_line, ss_off, ss_mode))
                 continue
             f.write(
                 '#define HAL_SPI%u_CONFIG { &SPID%u, %u, STM32_SPI_SPI%u_DMA_STREAMS, %s }\n'
