@@ -37,7 +37,7 @@ PE29 UART4_TX UART4
 PE7 UART3_TX UART3
 PE6 UART3_RX UART3
 define DEFAULT_SERIAL2_PROTOCOL SerialProtocol_GPS
-define DEFAULT_SERIAL2_BAUD 9
+define DEFAULT_SERIAL2_BAUD 38
 # GPS1_TYPE 5 (NMEA) is in defaults.parm; the NMEA driver is not part of the
 # minimized feature set
 define AP_GPS_NMEA_ENABLED 1
