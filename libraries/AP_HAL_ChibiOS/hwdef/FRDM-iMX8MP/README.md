@@ -116,7 +116,7 @@ arm-none-eabi-objcopy -I ihex -O binary --gap-fill 0xFF arducopter_with_bl.hex m
 With the bootloader running, upload over J19 like on any ArduPilot board:
 
 ```
-Tools/scripts/uploader.py --port /dev/ttyACM1 build/FRDM-iMX8MP/bin/arducopter.apj
+Tools/scripts/uploader.py --port /dev/ttyACM1 --baud-flightstack 115200 build/FRDM-iMX8MP/bin/arducopter.apj
 ```
 
 ## Loading by hand (U-Boot prompt)
