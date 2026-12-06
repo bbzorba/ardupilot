@@ -67,16 +67,31 @@ The hwdef uses STM32-style names for the GPIO banks:
 | SERIAL0 (UART4), console and MAVLink | UART4_RXD (PE28), UART4_TXD (PE29) | J19 USB-C, second port of the CH342F (`/dev/ttyACM1` on a PC) |
 | SERIAL2 (UART3), GPS NEO-6M, NMEA 9600 | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
 | SPI2 (ECSPI2) SCLK, MOSI, MISO | ECSPI2_SCLK (PE10), ECSPI2_MOSI (PE11), ECSPI2_MISO (PE12) | J18 pins 23, 19, 21 |
-| ICM-20948 chip select (GPIO) | ECSPI2_SS0 as GPIO5_IO13 (PE13) | J18 pin 24 |
+| ICM-20948 chip select (hardware) | ECSPI2_SS0 (PE13), pad mux ALT0 | J18 pin 24 |
 | BMP280 chip select (GPIO) | GPIO1_IO11 (PA11) | J18 pin 15 |
 
 The ICM-20948 and the BMP280 use SPI mode 3, 1 MHz while probing and 4 MHz
-afterwards (flying leads). The ECSPI chip select pads are not used: the
-chip selects are GPIOs that the M7 drives, as on STM32 boards. The ICM-20948
-chip select sits on a GPIO5 pad and the BMP280 one on a GPIO1 pad. Linux
-shares these GPIO banks, and the i.MX 8M GPIO block has no atomic set/clear
-registers, so a Linux write to another pin of the same bank can in theory
-undo an M7 chip select change.
+afterwards (flying leads).
+
+The ICM-20948 chip select is the ECSPI2's own SS0 (`SPIDEV ... HWCS0`), not a
+GPIO: GPIO5 is shared with Linux, which drives outputs on lines 13-15, and the
+i.MX 8M GPIO block has no atomic set/clear registers, so a Linux
+read-modify-write of the bank could undo an M7 chip select change. The
+BMP280 chip select stays a GPIO on GPIO1, where Linux has no outputs.
+
+A transfer to a hardware chip select device is one ECSPI burst
+(BURST_LENGTH = 8 * n - 1, SS0 low for all of it, SS_POL = 0, SS_CTL = 0,
+started with XCH). It is limited to 256 bytes (the 64 word TX FIFO is
+preloaded and the RX FIFO takes the whole answer); longer transfers fail.
+The ICM-20948 FIFO reads are at most 8 samples of 14 bytes plus the register
+byte (113 bytes). `set_chip_select()` fails for such a device, so drivers
+that hold the chip select over several transfers (the Invensense FIFO read)
+use one combined transfer instead.
+
+The ECSPI asserts SS0 for every 8-bit burst of a GPIO chip select transfer,
+too. While a GPIO chip select device (the BMP280) is addressed, the SS0 pad
+is therefore muxed as GPIO5_IO13 (direction is never changed, so it is an
+input with the pad pull-up) and only muxed to ECSPI2_SS0 for the ICM-20948.
 
 The ECSPI driver (`SPID1`..`SPID3` = ECSPI1..3) is interrupt driven and has no
 DMA. Linux must leave ECSPI2, UART3 and the pads above to the M7.

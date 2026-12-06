@@ -43,18 +43,24 @@ define DEFAULT_SERIAL2_BAUD 9
 define AP_GPS_NMEA_ENABLED 1
 
 # ECSPI2 = SPI2: ICM-20948 IMU and BMP280 barometer, J18 pins 23 (SCLK),
-# 19 (MOSI), 21 (MISO). The chip selects are GPIOs, not the SS pad.
+# 19 (MOSI), 21 (MISO).
 PE10 SPI2_SCK SPI2
 PE12 SPI2_MISO SPI2
 PE11 SPI2_MOSI SPI2
 
-# ICM-20948 CS = ECSPI2_SS0 pad as GPIO5_IO13, J18 pin 24
-PE13 ICM20948_CS CS
-# BMP280 CS = GPIO1_IO11, J18 pin 15
+# ICM-20948 CS = the ECSPI2's own SS0 pad (ALT0), J18 pin 24, asserted by the
+# ECSPI for the whole of a transfer (HWCS0). It is not a GPIO: the GPIO5 bank
+# has no atomic set/clear registers and Linux also drives outputs on it, so
+# a Linux read-modify-write could undo a chip select change by the M7.
+# While the BMP280 is addressed the pad is parked as a GPIO input (pull-up)
+# so that the ECSPI's own SS0 pulses do not select the IMU.
+PE13 SPI2_CS SPI2
+# BMP280 CS = GPIO1_IO11, J18 pin 15 (GPIO1 has no Linux outputs)
 PA11 BMP280_CS CS
 
 # SPI device table. Flying leads: 4 MHz at most for both sensors.
-SPIDEV icm20948 SPI2 DEVID1 ICM20948_CS MODE3 1*MHZ 4*MHZ
+# A transfer on a HWCS0 device is one ECSPI burst of at most 256 bytes.
+SPIDEV icm20948 SPI2 DEVID1 HWCS0       MODE3 1*MHZ 4*MHZ
 SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 4*MHZ
 
 # the ICM-20948 and its AK09916 compass (on the IMU's auxiliary bus)
