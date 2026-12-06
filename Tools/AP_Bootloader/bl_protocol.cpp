@@ -181,6 +181,11 @@ static void sys_tick_handler(virtual_timer_t* vt, void *ctx)
         led_toggle(LED_BOOTLOADER);
         timer[TIMER_LED] = 1000;
     }
+#if defined(MX8MP)
+    // the TCM loader leaves the M7's watchdog (WDOG3) running and it can
+    // not be stopped: keep it fed while we wait for an upload
+    stm32_watchdog_pat();
+#endif
 }
 
 static void delay(unsigned msec)
@@ -216,8 +221,9 @@ led_set(enum led_state state)
 static void
 do_jump(uint32_t stacktop, uint32_t entrypoint)
 {
-#if defined(STM32F7) || defined(STM32H7)
-    // disable caches on F7 before starting program
+#if defined(STM32F7) || defined(STM32H7) || defined(MX8MP)
+    // disable caches on F7 before starting program. On the i.MX 8M Plus
+    // this also writes the uploaded firmware back to DDR
     __DSB();
     __ISB();
     SCB_DisableDCache();
@@ -309,7 +315,13 @@ jump_to_app()
     led_set(LED_OFF);
 
     // resetting the clocks is needed for loading NuttX
-#if defined(STM32H7)
+#if defined(MX8MP)
+    // the clocks belong to Linux; stop and clear our interrupts instead
+    for (uint8_t i = 0; i < ARRAY_SIZE(NVIC->ICER); i++) {
+        NVIC->ICER[i] = 0xFFFFFFFFU;
+        NVIC->ICPR[i] = 0xFFFFFFFFU;
+    }
+#elif defined(STM32H7)
     rccDisableAPB1L(~0);
     rccDisableAPB1H(~0);
 #elif defined(STM32G4)
@@ -324,7 +336,9 @@ jump_to_app()
 #else
     rccDisableAPB1(~0);
 #endif
+#if !defined(MX8MP)
     rccDisableAPB2(~0);
+#endif
 #if HAL_USE_SERIAL_USB == TRUE
 #if !STM32_OTG2_IS_OTG1
     rccResetOTG_FS();

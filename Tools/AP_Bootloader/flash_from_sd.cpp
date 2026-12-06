@@ -19,7 +19,7 @@
 #include "support.h"
 
 // swiped from support.cpp:
-static const uint8_t *flash_base = (const uint8_t *)(0x08000000 + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024U);
+static const uint8_t *flash_base = (const uint8_t *)(HAL_FLASH_BASE + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024U);
 
 #define MAX_IO_SIZE 4096
 static uint8_t buffer[MAX_IO_SIZE];

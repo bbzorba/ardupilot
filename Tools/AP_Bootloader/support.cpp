@@ -81,7 +81,7 @@ static uint32_t flash_base_page;
 // number of pages for the main firmware
 static uint16_t num_pages;
 // flash address of the main firmware
-static const uint8_t *flash_base = (const uint8_t *)(0x08000000 + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024U);
+static const uint8_t *flash_base = (const uint8_t *)(HAL_FLASH_BASE + (FLASH_BOOTLOADER_LOAD_KB + APP_START_OFFSET_KB)*1024U);
 
 /*
   initialise flash_base_page and num_pages
@@ -244,6 +244,31 @@ bool flash_write_buffer(uint32_t address, const uint32_t *v, uint8_t nwords)
     return true;
 }
 
+#if defined(MX8MP)
+// no DBGMCU on the i.MX 8M Plus: report the SoC's DIGPROG register
+// (ANATOP), which holds the chip type and silicon revision
+#define MX8MP_DIGPROG (*(volatile uint32_t *)0x30360800U)
+
+uint32_t get_mcu_id(void)
+{
+    return MX8MP_DIGPROG;
+}
+
+uint32_t get_mcu_desc(uint32_t max, uint8_t *revstr)
+{
+    const char *desc = "MIMX8ML8 M7,";
+    uint8_t *endp = &revstr[max - 1];
+    uint8_t *strp = revstr;
+    while (strp < endp && *desc) {
+        *strp++ = *desc++;
+    }
+    // DIGPROG minor revision: 0x10 = silicon 1.0, 0x11 = 1.1
+    if (strp < endp) {
+        *strp++ = '0' + (MX8MP_DIGPROG & 0xFU);
+    }
+    return strp - revstr;
+}
+#else
 uint32_t get_mcu_id(void)
 {
     return *(uint32_t *)DBGMCU_BASE;
@@ -287,6 +312,7 @@ uint32_t get_mcu_desc(uint32_t max, uint8_t *revstr)
 
     return  strp - revstr;
 }
+#endif // MX8MP
 
 void led_on(unsigned led)
 {
