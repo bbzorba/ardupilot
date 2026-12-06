@@ -15,9 +15,11 @@ run on the M7 and talk on SERIAL0. Tested on the board:
   all four A53 cores saturating DDR (memtester), measured with the ChibiOS
   RT demo. That loop fits the M7 caches; the flight loop does not.
 
-With no IMU connected ArduCopter stays in the "Config Error: INS" state, so
-its main loop does not run yet. There are no sensors, PWM outputs, RC input
-or persistent parameter storage yet.
+The hwdef declares an ICM-20948 IMU (with its AK09916 compass) and a BMP280
+barometer on ECSPI2, and a NEO-6M GPS on UART3. Their drivers are written but
+**not tested on hardware yet**. With no IMU connected ArduCopter stays in the
+"Config Error: INS" state, so its main loop does not run. There are no PWM
+outputs, RC input or persistent parameter storage yet.
 
 The board needs its specified 12-20 V USB-PD input on J2 (45 W or more). On
 5 V it browns out and resets during boot.
@@ -63,7 +65,21 @@ The hwdef uses STM32-style names for the GPIO banks:
 | Function | Pads | Connector |
 |---|---|---|
 | SERIAL0 (UART4), console and MAVLink | UART4_RXD (PE28), UART4_TXD (PE29) | J19 USB-C, second port of the CH342F (`/dev/ttyACM1` on a PC) |
+| SERIAL2 (UART3), GPS NEO-6M, NMEA 9600 | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
+| SPI2 (ECSPI2) SCLK, MOSI, MISO | ECSPI2_SCLK (PE10), ECSPI2_MOSI (PE11), ECSPI2_MISO (PE12) | J18 pins 23, 19, 21 |
+| ICM-20948 chip select (GPIO) | ECSPI2_SS0 as GPIO5_IO13 (PE13) | J18 pin 24 |
+| BMP280 chip select (GPIO) | GPIO1_IO11 (PA11) | J18 pin 15 |
 
+The ICM-20948 and the BMP280 use SPI mode 3, 1 MHz while probing and 4 MHz
+afterwards (flying leads). The ECSPI chip select pads are not used: the
+chip selects are GPIOs that the M7 drives, as on STM32 boards. The ICM-20948
+chip select sits on a GPIO5 pad and the BMP280 one on a GPIO1 pad. Linux
+shares these GPIO banks, and the i.MX 8M GPIO block has no atomic set/clear
+registers, so a Linux write to another pin of the same bank can in theory
+undo an M7 chip select change.
+
+The ECSPI driver (`SPID1`..`SPID3` = ECSPI1..3) is interrupt driven and has no
+DMA. Linux must leave ECSPI2, UART3 and the pads above to the M7.
 ## Building
 
 ```
@@ -114,6 +130,6 @@ If an older image is still running on the M7, restart the M7 first with
 
 - Persistent parameter storage: RPMsg file service on Linux, or the QSPI NOR.
 - RPMsg MAVLink link to Linux (`/dev/ttyRPMSG*`).
-- I2C (LPI2C), SPI (ECSPI) and PWM drivers in the ChibiOS port, plus an
-  external IMU, barometer and compass.
+- I2C (LPI2C) and PWM drivers in the ChibiOS port.
+- Test the ICM-20948, BMP280 and GPS on hardware.
 - Pad pull settings (`SERIALn_OPTIONS` pull-up/pull-down) through the IOMUXC.

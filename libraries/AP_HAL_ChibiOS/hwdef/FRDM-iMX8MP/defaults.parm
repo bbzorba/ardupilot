@@ -1,0 +1,2 @@
+# GPS: u-blox NEO-6M, NMEA (SERIAL2 protocol and baud are in hwdef.dat)
+GPS1_TYPE 5

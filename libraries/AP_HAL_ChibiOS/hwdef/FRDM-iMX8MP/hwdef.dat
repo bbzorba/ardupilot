@@ -24,12 +24,46 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 # UART4 = J19 port 2 (CH342F), the M7's console; MAVLink on SERIAL0
 # RPMSG1 = RPMsg link to Linux in shared memory (/dev/ttyRPMSG* there),
 # MAVLink on SERIAL1
-SERIAL_ORDER UART4 RPMSG1
+# UART3 = SERIAL2, the GPS (u-blox NEO-6M, NMEA, 9600 baud) on J18
+SERIAL_ORDER UART4 RPMSG1 UART3
 define DEFAULT_SERIAL1_PROTOCOL SerialProtocol_MAVLink2
 # shared memory, no real baud rate: a high nominal one lets MAVLink use the bandwidth
 define DEFAULT_SERIAL1_BAUD 2000
 PE28 UART4_RX UART4
 PE29 UART4_TX UART4
+
+# UART3 on the ECSPI1 pads (ALT1; RX needs the IOMUXC daisy select):
+# J18 pin 8 = ECSPI1_MOSI = UART3_TXD, pin 10 = ECSPI1_SCLK = UART3_RXD
+PE7 UART3_TX UART3
+PE6 UART3_RX UART3
+define DEFAULT_SERIAL2_PROTOCOL SerialProtocol_GPS
+define DEFAULT_SERIAL2_BAUD 9
+# GPS1_TYPE 5 (NMEA) is in defaults.parm; the NMEA driver is not part of the
+# minimized feature set
+define AP_GPS_NMEA_ENABLED 1
+
+# ECSPI2 = SPI2: ICM-20948 IMU and BMP280 barometer, J18 pins 23 (SCLK),
+# 19 (MOSI), 21 (MISO). The chip selects are GPIOs, not the SS pad.
+PE10 SPI2_SCK SPI2
+PE12 SPI2_MISO SPI2
+PE11 SPI2_MOSI SPI2
+
+# ICM-20948 CS = ECSPI2_SS0 pad as GPIO5_IO13, J18 pin 24
+PE13 ICM20948_CS CS
+# BMP280 CS = GPIO1_IO11, J18 pin 15
+PA11 BMP280_CS CS
+
+# SPI device table. Flying leads: 4 MHz at most for both sensors.
+SPIDEV icm20948 SPI2 DEVID1 ICM20948_CS MODE3 1*MHZ 4*MHZ
+SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 4*MHZ
+
+# the ICM-20948 and its AK09916 compass (on the IMU's auxiliary bus)
+IMU Invensensev2 SPI:icm20948 ROTATION_NONE
+COMPASS AK09916:probe_ICM20948 0 ROTATION_NONE
+BARO BMP280 SPI:bmp280
+
+# the SCK pad function is set through the IOMUXC, not a PAL mode
+define HAL_SPI_SCK_SAVE_RESTORE 0
 
 # not a USB device
 define HAL_USE_USB FALSE
@@ -40,8 +74,7 @@ define HAL_USE_SERIAL_USB FALSE
 define HAL_STORAGE_SIZE 16384
 define HAL_USE_EMPTY_STORAGE 1
 
-# no sensors on the board itself yet
-define HAL_INS_DEFAULT HAL_INS_NONE
+# do not stop the boot when the barometer is missing (flying leads)
 define HAL_BARO_ALLOW_INIT_NO_BARO 1
 
 # keep the first image small
