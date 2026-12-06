@@ -84,6 +84,12 @@ static const struct SPIDriverInfo {
     uint8_t dma_channel_tx;
     uint8_t dma_channel_rx;
     ioline_t sck_line;
+#if defined(MX8MP)
+    // IOMUXC mux register offset and mux mode of the ECSPI SS0 pad, 0 if
+    // the bus has no hardware chip select pad
+    uint16_t ss_mux_off;
+    uint8_t ss_mux_mode;
+#endif
 } spi_devices[] = { HAL_SPI_BUS_LIST };
 
 // device list comes from hwdef.dat
@@ -182,7 +188,7 @@ void SPIDevice::get_crashdump_config(bool high_speed, uint32_t &config1,
 void SPIDevice::crashdump_deassert_all_cs()
 {
     for (const auto &desc : SPIDeviceManager::device_table) {
-        if (desc.bus == device_desc.bus) {
+        if (desc.bus == device_desc.bus && !desc.hwcs) {
             palSetLine(desc.pal_line);
         }
     }
@@ -217,7 +223,15 @@ bool SPIDevice::do_transfer(const uint8_t *send, uint8_t *recv, uint32_t len)
 {
     bool old_cs_forced = cs_forced;
 
-    if (!set_chip_select(true)) {
+#if defined(MX8MP)
+    if (device_desc.hwcs && len > MX8MP_SPI_HWCS_MAX_BYTES) {
+        // one transfer is one burst of the ECSPI, which has to fit its FIFOs
+        return false;
+    }
+#endif
+
+    // for a hardware chip select acquire_bus() does not touch a GPIO
+    if (!acquire_bus(true, false)) {
         return false;
     }
 
@@ -232,7 +246,7 @@ bool SPIDevice::do_transfer(const uint8_t *send, uint8_t *recv, uint32_t len)
     }
 #else
     if (!bus.bouncebuffer_setup(send, len, recv, len)) {
-        set_chip_select(old_cs_forced);
+        acquire_bus(old_cs_forced, false);
         return false;
     }
     osalSysLock();
@@ -260,7 +274,7 @@ bool SPIDevice::do_transfer(const uint8_t *send, uint8_t *recv, uint32_t len)
     }
     bus.bouncebuffer_finish(send, recv, len);
 #endif
-    set_chip_select(old_cs_forced);
+    acquire_bus(old_cs_forced, false);
     return ret;
 }
 
@@ -271,6 +285,10 @@ bool SPIDevice::clock_pulse(uint32_t n)
 {
     msg_t msg;
     const uint32_t timeout_us = 20000U + n * 32U;
+    if (device_desc.hwcs) {
+        // would assert the hardware chip select
+        return false;
+    }
     if (!cs_forced) {
         //special mode to init sdcard without cs asserted
         bus.semaphore.take_blocking();
@@ -519,6 +537,8 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
     if (!bus.semaphore.check_owner()) {
         return false;
     }
+    // a hardware chip select is driven by the SPI peripheral, no GPIO to touch
+    skip_cs = skip_cs || device_desc.hwcs;
     if (set && cs_forced) {
         return true;
     }
@@ -555,6 +575,16 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
 #elif defined(MX8MP)
         bus.spicfg.clkdiv = freq_flag;
         bus.spicfg.mode = device_desc.mode;
+        bus.spicfg.hwcs = device_desc.hwcs ? 1U : 0U;
+        if (spi_devices[device_desc.bus].ss_mux_off != 0) {
+            // SS0 pad: ECSPI function for a hardware chip select device,
+            // otherwise a GPIO (input, pulled up) so that the ECSPI's
+            // per-burst SS0 pulses do not select the IMU while another
+            // device on the bus is addressed
+            const auto &sbus = spi_devices[device_desc.bus];
+            *(volatile uint32_t *)(MX8MP_IOMUXC_BASE + sbus.ss_mux_off) =
+                device_desc.hwcs ? sbus.ss_mux_mode : 5U;
+        }
 #else
         bus.spicfg.cr1 = (uint16_t)(freq_flag | device_desc.mode);
         bus.spicfg.cr2 = 0;
@@ -574,6 +604,12 @@ bool SPIDevice::acquire_bus(bool set, bool skip_cs)
   allow for control of SPI chip select pin
  */
 bool SPIDevice::set_chip_select(bool set) {
+    if (device_desc.hwcs) {
+        // each transfer is one burst with its own chip select assertion, so
+        // a caller cannot hold it over several transfers. Callers fall back
+        // to single transfers when this fails
+        return false;
+    }
     return acquire_bus(set, false);
 }
 

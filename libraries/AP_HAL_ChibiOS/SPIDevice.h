@@ -72,10 +72,12 @@ private:
 struct SPIDesc {
     SPIDesc(const char *_name, uint8_t _bus,
             uint8_t _device, ioline_t _pal_line,
-            uint32_t _mode, uint32_t _lowspeed, uint32_t _highspeed)
+            uint32_t _mode, uint32_t _lowspeed, uint32_t _highspeed,
+            bool _hwcs = false)
         : name(_name), bus(_bus), device(_device),
           pal_line(_pal_line), mode(_mode),
           lowspeed(_lowspeed), highspeed(_highspeed),
+          hwcs(_hwcs),
           bank_select_cb(nullptr), register_rw_cb(nullptr)
     {
     }
@@ -87,6 +89,10 @@ struct SPIDesc {
     uint32_t mode;
     uint32_t lowspeed;
     uint32_t highspeed;
+    // chip select is driven by the SPI peripheral (i.MX 8M ECSPI SS0), one
+    // burst per transfer: pal_line is not used and the CS cannot be held
+    // across transfers
+    bool hwcs;
     AP_HAL::Device::BankSelectCb bank_select_cb;
     AP_HAL::Device::RegisterRWCb register_rw_cb;
 };
