@@ -12,11 +12,12 @@ APJ_BOARD_ID AP_HW_FRDM_IMX8MP
 # 24 MHz oscillator
 OSCILLATOR_HZ 24000000
 
-# the "flash" is the DDR window 0x80100000-0x807FFFFF
+# the "flash" is the DDR window 0x80100000-0x807FFFFF; the ArduPilot
+# bootloader takes the first 128 KB
 FLASH_SIZE_KB 7168
-FLASH_RESERVE_START_KB 0
+FLASH_RESERVE_START_KB 128
 
-# no bootloader of ours: bbz-m7-boot (TCM) starts the image
+# the bootloader is loaded by U-Boot together with the firmware
 define HAL_ENABLE_SAVE_PERSISTENT_PARAMS 0
 define AP_BOOTLOADER_FLASHING_ENABLED 0
 
@@ -43,9 +44,6 @@ include ../include/minimize_features.inc
 define HAL_LOGGING_ENABLED 0
 define AP_SCRIPTING_LUA_ENABLED 0
 define HAL_GCS_ENABLED 1
-
-# no RTC backup registers: no fast reboot
-define AP_FASTBOOT_ENABLED 0
 
 # no DMA engine for the M7 (SDMA belongs to Linux)
 define HAL_UART_NODMA

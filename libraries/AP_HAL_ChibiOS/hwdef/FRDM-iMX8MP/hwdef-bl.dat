@@ -1,0 +1,29 @@
+# hw definition file for the ArduPilot bootloader on the NXP FRDM-IMX8MPLUS
+# (i.MX 8M Plus Cortex-M7). The TCM loader started by U-Boot (bbz-m7-boot)
+# starts this bootloader from the start of the M7's DDR window; it starts
+# the firmware 128 KB above it, or takes a new one over SERIAL0.
+
+MCU MIMX8M MIMX8ML8
+
+APJ_BOARD_ID AP_HW_FRDM_IMX8MP
+
+OSCILLATOR_HZ 24000000
+
+# the "flash" is the DDR window 0x80100000-0x807FFFFF
+FLASH_SIZE_KB 7168
+FLASH_BOOTLOADER_LOAD_KB 128
+FLASH_RESERVE_START_KB 0
+APP_START_OFFSET_KB 0
+
+# UART4 = J19 port 2 (CH342F, /dev/ttyACM1 on a PC)
+SERIAL_ORDER UART4
+PE28 UART4_RX UART4
+PE29 UART4_TX UART4
+
+define HAL_USE_USB FALSE
+define HAL_USE_SERIAL_USB FALSE
+define HAL_UART_NODMA
+define AP_HAL_SHARED_DMA_ENABLED 0
+
+# wait this long for an upload when there is a valid firmware (ms)
+define HAL_BOOTLOADER_TIMEOUT 3000
