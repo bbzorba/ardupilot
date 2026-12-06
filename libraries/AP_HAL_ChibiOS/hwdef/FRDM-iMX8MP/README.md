@@ -3,9 +3,14 @@
 ArduPilot on the real-time Cortex-M7 core of the NXP i.MX 8M Plus, with Linux
 on the four Cortex-A53 cores as the companion computer on the same chip.
 
-**Status: experimental, bring-up.** It builds, and the image layout matches
-the loader, but it has not run on hardware yet. There are no sensors, PWM
-outputs, RC input or parameter storage yet.
+**Status: experimental, bring-up.** ArduCopter boots on the M7 and talks
+MAVLink on SERIAL0 (heartbeat, parameter download, data streams), also while
+Linux boots and runs on the A53s. With no IMU connected it stays in the
+"Config Error: INS" state, as expected. There are no sensors, PWM outputs,
+RC input or persistent parameter storage yet.
+
+The board needs its specified 12-20 V USB-PD input on J2 (45 W or more). On
+5 V it browns out and resets during boot.
 
 ## How it fits together
 
@@ -40,14 +45,29 @@ The hwdef uses STM32-style names for the GPIO banks:
 
 ## Loading by hand (U-Boot prompt)
 
+Stop the autoboot countdown first. The M7 window becomes read-only for the
+A53s once U-Boot's `bootcmd` has run.
+
 ```
 loady 0x80100000        # YMODEM arducopter.bin from the PC
+                        # (or: fatload mmc ${mmcdev}:${mmcpart} 0x80100000 arducopter.bin)
 dcache flush
-boot
 ```
 
-`bbz-m7-boot` then starts the image (`j` on the M7 console, or on its own
-with the autostart variant).
+With the autostart variant of `bbz-m7-boot`, the raw image starts on its own
+(or with `j` on the M7 console). The older `bbz-m7-boot` only starts images
+that carry its 16-byte "BPPA" header {magic, size, stack, entry}. For a test
+you can write that header over the first four vector-table words, because
+ChibiOS sets VTOR itself:
+
+```
+mw.l 0x80100000 0x41505042; mw.l 0x80100004 <size>
+mw.l 0x80100008 <word 0 of the image>; mw.l 0x8010000c <word 1 of the image>
+dcache flush
+```
+
+Then press `j` on the M7 console, and `boot` on the U-Boot console to start
+Linux next to it.
 
 ## To do
 
