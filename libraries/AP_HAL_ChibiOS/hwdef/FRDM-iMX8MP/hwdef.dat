@@ -24,7 +24,7 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 # UART4 = J19 port 2 (CH342F), the M7's console; MAVLink on SERIAL0
 # RPMSG1 = RPMsg link to Linux in shared memory (/dev/ttyRPMSG* there),
 # MAVLink on SERIAL1
-# UART3 = SERIAL2, the GPS (u-blox NEO-6M, NMEA, 9600 baud) on J18
+# UART3 = SERIAL2, the GPS (u-blox NEO-6M, NMEA, 38400 baud) on J18
 SERIAL_ORDER UART4 RPMSG1 UART3
 define DEFAULT_SERIAL1_PROTOCOL SerialProtocol_MAVLink2
 # shared memory, no real baud rate: a high nominal one lets MAVLink use the bandwidth

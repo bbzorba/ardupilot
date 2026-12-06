@@ -65,7 +65,7 @@ The hwdef uses STM32-style names for the GPIO banks:
 | Function | Pads | Connector |
 |---|---|---|
 | SERIAL0 (UART4), console and MAVLink | UART4_RXD (PE28), UART4_TXD (PE29) | J19 USB-C, second port of the CH342F (`/dev/ttyACM1` on a PC) |
-| SERIAL2 (UART3), GPS NEO-6M, NMEA 9600 | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
+| SERIAL2 (UART3), GPS NEO-6M, NMEA 38400 | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
 | SPI2 (ECSPI2) SCLK, MOSI, MISO | ECSPI2_SCLK (PE10), ECSPI2_MOSI (PE11), ECSPI2_MISO (PE12) | J18 pins 23, 19, 21 |
 | ICM-20948 chip select (hardware) | ECSPI2_SS0 (PE13), pad mux ALT0 | J18 pin 24 |
 | BMP280 chip select (GPIO) | GPIO1_IO11 (PA11) | J18 pin 15 |
