@@ -3,28 +3,56 @@
 ArduPilot on the real-time Cortex-M7 core of the NXP i.MX 8M Plus, with Linux
 on the four Cortex-A53 cores as the companion computer on the same chip.
 
-**Status: experimental, bring-up.** ArduCopter boots on the M7 and talks
-MAVLink on SERIAL0 (heartbeat, parameter download, data streams), also while
-Linux boots and runs on the A53s. With no IMU connected it stays in the
-"Config Error: INS" state, as expected. There are no sensors, PWM outputs,
-RC input or persistent parameter storage yet.
+**Status: experimental, bring-up.** The ArduPilot bootloader and ArduCopter
+run on the M7 and talk on SERIAL0. Tested on the board:
+
+- MAVLink: heartbeat, parameter download (877 parameters), data streams
+- firmware upload through the bootloader with `Tools/scripts/uploader.py`,
+  and reboot into the bootloader from the firmware (MAVLink command)
+- running for 20 minutes next to Linux, with no M7 restart
+- A53 writes into the M7's DDR window are dropped by the Resource Domain
+  Controller; the M7's timer wake-up latency (4-6 us) did not change with
+  all four A53 cores saturating DDR (memtester), measured with the ChibiOS
+  RT demo. That loop fits the M7 caches; the flight loop does not.
+
+With no IMU connected ArduCopter stays in the "Config Error: INS" state, so
+its main loop does not run yet. There are no sensors, PWM outputs, RC input
+or persistent parameter storage yet.
 
 The board needs its specified 12-20 V USB-PD input on J2 (45 W or more). On
 5 V it browns out and resets during boot.
 
 ## How it fits together
 
-- The M7 has no flash. A loader on the A53 side copies `arducopter.bin` to
-  DDR at `0x80100000` (vector table first). Today that loader is U-Boot plus
-  the `bbz-m7-boot` TCM bootloader of the FRDM Yocto layer: U-Boot loads
-  `m7-app.bin` from the boot partition and `bbz-m7-boot` starts it.
-- Memory: code `0x80100000`-`0x807FFFFF` (7 MB), RAM `0x80800000`-`0x80FFFFFF`
-  (8 MB), with the M7 caches on. The RPMsg window `0x55000000` (16 MB) is
-  mapped non-cacheable by the MPU.
+- The M7 has no flash. U-Boot copies an image into the M7's DDR window and
+  starts a small loader in the M7's TCM (`bbz-m7-boot` in the FRDM Yocto
+  layer), which starts the image at `0x80100000`.
+- The ArduPilot bootloader is the first 128 KB of that image. It waits
+  3 seconds for an upload on SERIAL0, then starts the firmware at
+  `0x80120000`. An uploaded firmware replaces the one in DDR until the next
+  power-off; the next power-on loads the image from the boot partition again.
+- A reboot from ArduPilot resets the M7 only (`SRC_M7RCR.SW_M7C_RST`): the
+  TCM loader starts again, Linux keeps running.
+- WDOG3 resets only the M7. The TCM loader starts it and it can not be
+  stopped; bootloader and firmware feed it.
 - Linux owns the PLLs, bus clocks and power domains. The port only selects
   the M7 clock root (800 MHz) and requests clock gates for the M7's domain.
-- WDOG3 resets only the M7. Linux keeps running.
-- System timer: GPT1 at 1 MHz.
+- System timer: GPT1 at 1 MHz. Console and MAVLink: UART4.
+
+### Memory map (M7 view)
+
+| Address | Size | Use |
+|---|---|---|
+| `0x80000000` | 1 MB | TCM loader's DDR check (first 4 KB), otherwise free |
+| `0x80100000` | 128 KB | ArduPilot bootloader |
+| `0x80120000` | 6.9 MB | firmware ("flash" for the bootloader, 128 KB pages) |
+| `0x80800000` | 8 MB - 1 KB | RAM (cached) |
+| `0x80FFFC00` | 1 KB | reboot flags (like STM32 RTC backup registers) |
+| `0x55000000` | 16 MB | shared with Linux (RPMsg), not cached |
+
+The 16 MB DDR window `0x80000000`-`0x80FFFFFF` is reserved in Linux's device
+tree (`no-map`). U-Boot's boot command locks it in the Resource Domain
+Controller: the M7 reads and writes it, the A53s can only read it.
 
 ## Pins
 
@@ -39,8 +67,25 @@ The hwdef uses STM32-style names for the GPIO banks:
 ## Building
 
 ```
+./waf configure --board FRDM-iMX8MP --bootloader
+./waf bootloader
 ./waf configure --board FRDM-iMX8MP
 ./waf copter
+```
+
+`build/FRDM-iMX8MP/bin/arducopter_with_bl.hex` holds bootloader and firmware.
+For U-Boot, make a binary of it:
+
+```
+arm-none-eabi-objcopy -I ihex -O binary --gap-fill 0xFF arducopter_with_bl.hex m7-app.bin
+```
+
+## Uploading firmware
+
+With the bootloader running, upload over J19 like on any ArduPilot board:
+
+```
+Tools/scripts/uploader.py --port /dev/ttyACM1 build/FRDM-iMX8MP/bin/arducopter.apj
 ```
 
 ## Loading by hand (U-Boot prompt)
@@ -49,25 +94,21 @@ Stop the autoboot countdown first. The M7 window becomes read-only for the
 A53s once U-Boot's `bootcmd` has run.
 
 ```
-loady 0x80100000        # YMODEM arducopter.bin from the PC
-                        # (or: fatload mmc ${mmcdev}:${mmcpart} 0x80100000 arducopter.bin)
+loady 0x80100000        # YMODEM m7-app.bin from the PC
+                        # (or: fatload mmc ${mmcdev}:${mmcpart} 0x80100000 m7-app.bin)
 dcache flush
 ```
 
-With the autostart variant of `bbz-m7-boot`, the raw image starts on its own
-(or with `j` on the M7 console). The older `bbz-m7-boot` only starts images
-that carry its 16-byte "BPPA" header {magic, size, stack, entry}. For a test
-you can write that header over the first four vector-table words, because
-ChibiOS sets VTOR itself:
+The TCM loader starts the image on its own (or with `j` on the M7 console).
+If an older image is still running on the M7, restart the M7 first with
+`mw.l 0x3039000c 0xaa`.
 
-```
-mw.l 0x80100000 0x41505042; mw.l 0x80100004 <size>
-mw.l 0x80100008 <word 0 of the image>; mw.l 0x8010000c <word 1 of the image>
-dcache flush
-```
+## Known issues
 
-Then press `j` on the M7 console, and `boot` on the U-Boot console to start
-Linux next to it.
+- A Linux reboot (A53 only) runs the boot ROM and U-Boot SPL again: DDR is
+  initialised again and the M7 core clock root is set back to 200 MHz while
+  the M7 keeps running. ArduPilot survives it (MAVLink keeps going) but runs
+  at a quarter of its speed afterwards.
 
 ## To do
 
