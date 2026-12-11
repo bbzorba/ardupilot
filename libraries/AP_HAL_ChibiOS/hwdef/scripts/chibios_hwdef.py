@@ -2887,6 +2887,7 @@ Please run: Tools/scripts/build_bootloaders.py %s
         lib = self.get_mcu_lib(self.mcu_type)
         iomux_map = getattr(lib, 'IOMUX_map', {})
         daisy_map = getattr(lib, 'IOMUX_daisy', {})
+        gpio_alt_map = getattr(lib, 'IOMUX_gpio_alt', {})
         GPIO_ALT = 5
         # hysteresis + pull enable (pull-up), medium drive
         default_pad = 0x146
@@ -2903,7 +2904,7 @@ Please run: Tools/scripts/build_bootloaders.py %s
                 mode = p.af
                 sel_off, sel_val = daisy_map.get(p.portpin + ':' + p.label, (0, 0))
             else:
-                mode = GPIO_ALT
+                mode = gpio_alt_map.get(p.portpin, GPIO_ALT)
                 sel_off, sel_val = (0, 0)
             pad = default_pad
             for e in p.extra:

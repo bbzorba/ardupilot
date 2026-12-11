@@ -295,6 +295,10 @@ AltFunction_map = {
     "PE29:UART4_TX" : 0,
 }
 
+# IOMUXC ALT mode of the GPIO function where it is not ALT5: the GPIO1_IO00..15 pads have their
+# GPIO at ALT0 (imx8mp-pinfunc.h); every other pad has it at ALT5
+IOMUX_gpio_alt = {"PA%u" % n: 0 for n in range(16)}
+
 # GPIO -> (IOMUXC mux register offset, pad control register offset)
 IOMUX_map = {
     "PA0" : (0x014, 0x274),   # GPIO1_IO00
