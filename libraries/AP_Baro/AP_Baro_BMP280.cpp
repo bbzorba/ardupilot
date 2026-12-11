@@ -71,16 +71,41 @@ bool AP_Baro_BMP280::_init()
 
     _dev->set_speed(AP_HAL::Device::SPEED_HIGH);
 
-    uint8_t whoami;
-    if (!_dev->read_registers(BMP280_REG_ID, &whoami, 1)  ||
-        (whoami != BME280_ID && whoami != BMP280_ID)) {
+    // SPI write needs bit mask
+    uint8_t mask = 0xFF;
+    if (_dev->bus_type() == AP_HAL::Device::BUS_TYPE_SPI) {
+        mask = 0x7F;
+        // Some BMP280 modules return corrupted SPI reads while the sensor
+        // is in sleep mode (its power-on state): measured on a GY-BMP280 on
+        // the i.MX 8M Plus ECSPI, 15-60% of ID reads were wrong in sleep
+        // mode and none in normal mode, at 1 and 4 MHz. On SPI the chip
+        // select names the device, so switch to normal mode before reading.
+        _dev->write_register((BMP280_REG_CTRL_MEAS & mask), (BMP280_OVERSAMPLING_T << 5) |
+                             (BMP280_OVERSAMPLING_P << 2) | BMP280_MODE);
+        hal.scheduler->delay(5);
+    }
+
+    uint8_t whoami = 0;
+    bool id_ok = false;
+    for (uint8_t i = 0; i < 3 && !id_ok; i++) {
+        id_ok = _dev->read_registers(BMP280_REG_ID, &whoami, 1) &&
+                (whoami == BME280_ID || whoami == BMP280_ID);
+    }
+    if (!id_ok) {
         // not a BMP280 or BME280
         return false;
     }
 
-    // read the calibration data
+    // read the calibration data, until two reads agree
     uint8_t buf[24];
-    if (!_dev->read_registers(BMP280_REG_CALIB, buf, sizeof(buf))) {
+    uint8_t buf2[24];
+    bool cal_ok = false;
+    for (uint8_t i = 0; i < 5 && !cal_ok; i++) {
+        cal_ok = _dev->read_registers(BMP280_REG_CALIB, buf, sizeof(buf)) &&
+                 _dev->read_registers(BMP280_REG_CALIB, buf2, sizeof(buf2)) &&
+                 memcmp(buf, buf2, sizeof(buf)) == 0;
+    }
+    if (!cal_ok) {
         return false;
     }
 
@@ -96,12 +121,6 @@ bool AP_Baro_BMP280::_init()
     _p7 = ((int16_t)buf[19] << 8) | buf[18];
     _p8 = ((int16_t)buf[21] << 8) | buf[20];
     _p9 = ((int16_t)buf[23] << 8) | buf[22];
-
-    // SPI write needs bit mask
-    uint8_t mask = 0xFF;
-    if (_dev->bus_type() == AP_HAL::Device::BUS_TYPE_SPI) {
-        mask = 0x7F;
-    }
 
     _dev->setup_checked_registers(2, 20);
     
