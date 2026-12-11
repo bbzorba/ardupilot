@@ -24,7 +24,8 @@ define AP_BOOTLOADER_FLASHING_ENABLED 0
 # UART4 = J19 port 2 (CH342F), the M7's console; MAVLink on SERIAL0
 # RPMSG1 = RPMsg link to Linux in shared memory (/dev/ttyRPMSG* there),
 # MAVLink on SERIAL1
-# UART3 = SERIAL2, the GPS (u-blox NEO-6M, NMEA, 38400 baud) on J18
+# UART3 = SERIAL2, the GPS (u-blox NEO-6M; first probe at 9600 baud: its factory rate, which it falls
+# back to without its backup battery; the STM32F407 bench had it set to 38400) on J18
 SERIAL_ORDER UART4 RPMSG1 UART3
 define DEFAULT_SERIAL1_PROTOCOL SerialProtocol_MAVLink2
 # shared memory, no real baud rate: a high nominal one lets MAVLink use the bandwidth
@@ -37,8 +38,8 @@ PE29 UART4_TX UART4
 PE7 UART3_TX UART3
 PE6 UART3_RX UART3
 define DEFAULT_SERIAL2_PROTOCOL SerialProtocol_GPS
-define DEFAULT_SERIAL2_BAUD 38
-# GPS1_TYPE 5 (NMEA) is in defaults.parm; the NMEA driver is not part of the
+define DEFAULT_SERIAL2_BAUD 9
+# GPS1_TYPE 1 (auto, u-blox) is in defaults.parm; the NMEA driver (fallback) is not part of the
 # minimized feature set
 define AP_GPS_NMEA_ENABLED 1
 
@@ -58,9 +59,11 @@ PE13 SPI2_CS SPI2
 # BMP280 CS = GPIO1_IO11, J18 pin 15 (GPIO1 has no Linux outputs)
 PA11 BMP280_CS CS
 
-# SPI device table. Flying leads: 4 MHz at most for both sensors.
+# SPI device table. The ICM-20948 module reads back wrong above 1.5 MHz on this bus (its MISO
+# rises too slowly: 0xEA reads 0x60 at 2 MHz, measured 11 Dec 2026), so 1 MHz for it; the BMP280
+# reads cleanly up to 6 MHz.
 # A transfer on a HWCS0 device is one ECSPI burst of at most 256 bytes.
-SPIDEV icm20948 SPI2 DEVID1 HWCS0       MODE3 1*MHZ 4*MHZ
+SPIDEV icm20948 SPI2 DEVID1 HWCS0       MODE3 1*MHZ 1*MHZ
 SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 4*MHZ
 
 # the ICM-20948 and its AK09916 compass (on the IMU's auxiliary bus)

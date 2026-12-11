@@ -1,2 +1,4 @@
-# GPS: u-blox NEO-6M, NMEA (SERIAL2 protocol and baud are in hwdef.dat)
-GPS1_TYPE 5
+# GPS: u-blox NEO-6M on SERIAL2 (protocol and start baud in hwdef.dat). Auto detection: the
+# u-blox driver finds it at any baud and configures UBX. NMEA (GPS1_TYPE 5) does not work with
+# GPS_AUTO_CONFIG on: the auto-config blob switches the module to UBX at 230400 first.
+GPS1_TYPE 1

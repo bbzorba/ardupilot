@@ -16,10 +16,11 @@ run on the M7 and talk on SERIAL0. Tested on the board:
   RT demo. That loop fits the M7 caches; the flight loop does not.
 
 The hwdef declares an ICM-20948 IMU (with its AK09916 compass) and a BMP280
-barometer on ECSPI2, and a NEO-6M GPS on UART3. Their drivers are written but
-**not tested on hardware yet**. With no IMU connected ArduCopter stays in the
-"Config Error: INS" state, so its main loop does not run. There are no PWM
-outputs, RC input or persistent parameter storage yet.
+barometer on ECSPI2, and a NEO-6M GPS on UART3. Tested on hardware (11 Dec
+2026, breadboard with flying leads): ArduCopter detects all of them and streams
+IMU, compass, barometer and GPS data (u-blox detected, configured to UBX). The
+ICM-20948 runs at 1 MHz: on this bus its reads go wrong above 1.5 MHz. There are
+no PWM outputs, RC input or persistent parameter storage yet.
 
 The board needs its specified 12-20 V USB-PD input on J2 (45 W or more). On
 5 V it browns out and resets during boot.
@@ -65,7 +66,7 @@ The hwdef uses STM32-style names for the GPIO banks:
 | Function | Pads | Connector |
 |---|---|---|
 | SERIAL0 (UART4), console and MAVLink | UART4_RXD (PE28), UART4_TXD (PE29) | J19 USB-C, second port of the CH342F (`/dev/ttyACM1` on a PC) |
-| SERIAL2 (UART3), GPS NEO-6M, NMEA 38400 | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
+| SERIAL2 (UART3), GPS NEO-6M (u-blox, auto-detected, starts at 9600) | ECSPI1_MOSI = UART3_TXD (PE7), ECSPI1_SCLK = UART3_RXD (PE6) | J18 pin 8 (TX), pin 10 (RX) |
 | SPI2 (ECSPI2) SCLK, MOSI, MISO | ECSPI2_SCLK (PE10), ECSPI2_MOSI (PE11), ECSPI2_MISO (PE12) | J18 pins 23, 19, 21 |
 | ICM-20948 chip select (hardware) | ECSPI2_SS0 (PE13), pad mux ALT0 | J18 pin 24 |
 | BMP280 chip select (GPIO) | GPIO1_IO11 (PA11) | J18 pin 15 |
@@ -146,5 +147,4 @@ If an older image is still running on the M7, restart the M7 first with
 - Persistent parameter storage: RPMsg file service on Linux, or the QSPI NOR.
 - RPMsg MAVLink link to Linux (`/dev/ttyRPMSG*`).
 - I2C (LPI2C) and PWM drivers in the ChibiOS port.
-- Test the ICM-20948, BMP280 and GPS on hardware.
 - Pad pull settings (`SERIALn_OPTIONS` pull-up/pull-down) through the IOMUXC.
