@@ -95,16 +95,27 @@ I2CBus I2CDeviceManager::businfo[ARRAY_SIZE(I2CD)];
   enable clear (toggling SCL) on I2C bus timeouts which leave SDA stuck low
  */
 #ifndef HAL_I2C_CLEAR_ON_TIMEOUT
+#if defined(MX8MP)
+// the i.MX 8M I2C pads are muxed to the I2C block, PAL cannot toggle SCL
+// as a GPIO on them: bus clearing is not available
+#define HAL_I2C_CLEAR_ON_TIMEOUT 0
+#else
 #define HAL_I2C_CLEAR_ON_TIMEOUT 1
+#endif
 #endif
 
 // get a handle for DMA sharing DMA channels with other subsystems
 void I2CBus::dma_init(void)
 {
     chMtxObjectInit(&dma_lock);
+#if AP_HAL_SHARED_DMA_ENABLED
     dma_handle = NEW_NOTHROW Shared_DMA(I2CD[busnum].dma_channel_tx, I2CD[busnum].dma_channel_rx,
                                 FUNCTOR_BIND_MEMBER(&I2CBus::dma_allocate, void, Shared_DMA *),
                                 FUNCTOR_BIND_MEMBER(&I2CBus::dma_deallocate, void, Shared_DMA *));
+#else
+    // no DMA, nothing to share
+    dma_handle = nullptr;
+#endif
 }
 
 // Clear Bus to avoid bus lockup
@@ -378,7 +389,9 @@ bool I2CDevice::_transfer(const uint8_t *send, uint32_t send_len,
         // we get the lock and start the bus inside the retry loop to
         // allow us to give up the DMA channel to an SPI device on
         // retries
+#if AP_HAL_SHARED_DMA_ENABLED
         bus.dma_handle->lock();
+#endif
 
         i2cStart(I2CD[bus.busnum].i2c, &bus.i2ccfg);
         osalDbgAssert(I2CD[bus.busnum].i2c->state == I2C_READY, "i2cStart state");
@@ -397,7 +410,9 @@ bool I2CDevice::_transfer(const uint8_t *send, uint32_t send_len,
         i2cSoftStop(I2CD[bus.busnum].i2c);
         osalDbgAssert(I2CD[bus.busnum].i2c->state == I2C_STOP, "i2cStart state");
 
+#if AP_HAL_SHARED_DMA_ENABLED
         bus.dma_handle->unlock();
+#endif
 
         if (I2CD[bus.busnum].i2c->errors & I2C_ISR_LIMIT) {
             INTERNAL_ERROR(AP_InternalError::error_t::i2c_isr);

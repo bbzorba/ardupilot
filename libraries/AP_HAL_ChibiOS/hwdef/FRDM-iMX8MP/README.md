@@ -70,6 +70,7 @@ The hwdef uses STM32-style names for the GPIO banks:
 | SPI2 (ECSPI2) SCLK, MOSI, MISO | ECSPI2_SCLK (PE10), ECSPI2_MOSI (PE11), ECSPI2_MISO (PE12) | J18 pins 23, 19, 21 |
 | ICM-20948 chip select (hardware) | ECSPI2_SS0 (PE13), pad mux ALT0 | J18 pin 24 |
 | BMP280 chip select (GPIO) | GPIO1_IO11 (PA11) | J18 pin 15 |
+| I2C bus 0 (I2C3) SCL, SDA: INA260 power monitor at 0x40 | I2C3_SCL (PE18), I2C3_SDA (PE19), pad mux ALT0 + SION | J18 pins 5 (SCL), 3 (SDA), 3.3 V behind a level translator, pull-ups on the board |
 
 The ICM-20948 and the BMP280 use SPI mode 3, 1 MHz while probing and 4 MHz
 afterwards (flying leads).
@@ -95,7 +96,27 @@ is therefore muxed as GPIO5_IO13 (direction is never changed, so it is an
 input with the pad pull-up) and only muxed to ECSPI2_SS0 for the ICM-20948.
 
 The ECSPI driver (`SPID1`..`SPID3` = ECSPI1..3) is interrupt driven and has no
-DMA. Linux must leave ECSPI2, UART3 and the pads above to the M7.
+DMA. Linux must leave ECSPI2, UART3, I2C3 and the pads above to the M7.
+
+### I2C and the battery monitor
+
+The I2C driver (`I2CD1`..`I2CD4` = I2C1..4, ChibiOS `IMX8M/LLD/I2Cv1`) is
+interrupt driven (one interrupt per byte) and has no DMA. The M7 starts before
+Linux, so the driver enables the I2C3 clock root (24 MHz oscillator) and gate
+itself; the SCL divider is picked from the reference manual's IFDR table (the
+smallest divider that gives the requested speed or less: 100 kHz = 24 MHz / 240).
+Pads: ALT0 with SION and pad control `0x1c2`, like Linux. Bus clearing
+(toggling SCL by hand) is not available, the pads are not GPIOs while muxed to
+the I2C block.
+
+The INA260 (A0 = A1 = GND, address 0x40) on I2C bus 0 is the default battery
+monitor: `HAL_BATT_MONITOR_DEFAULT` 21 (INA2XX), `HAL_BATTMON_INA2XX_BUS` 0,
+`HAL_BATTMON_INA2XX_ADDR` 0x40. It reports bus voltage, current and consumed
+mAh (`BATT_VOLT_MULT`/`BATT_AMP_PERVLT` do not apply, `BATT_MAX_AMPS` and
+`BATT_SHUNT` are ignored for the INA260, it has a 2 mOhm shunt inside).
+The WM8962 codec (0x1a) sits on the same I2C3 bus and is unused.
+Linux must not use the I2C3 pads or the controller (disable it in the device
+tree).
 ## Building
 
 ```
@@ -146,5 +167,6 @@ If an older image is still running on the M7, restart the M7 first with
 
 - Persistent parameter storage: RPMsg file service on Linux, or the QSPI NOR.
 - RPMsg MAVLink link to Linux (`/dev/ttyRPMSG*`).
-- I2C (LPI2C) and PWM drivers in the ChibiOS port.
+- PWM driver in the ChibiOS port.
+- I2C: untested on hardware.
 - Pad pull settings (`SERIALn_OPTIONS` pull-up/pull-down) through the IOMUXC.

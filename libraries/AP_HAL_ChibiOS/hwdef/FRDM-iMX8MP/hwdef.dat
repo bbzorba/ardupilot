@@ -66,6 +66,19 @@ PA11 BMP280_CS CS
 SPIDEV icm20948 SPI2 DEVID1 HWCS0       MODE3 1*MHZ 1*MHZ
 SPIDEV bmp280   SPI2 DEVID2 BMP280_CS   MODE3 1*MHZ 4*MHZ
 
+# I2C3 (the i.MX I2C block, interrupt driven, no DMA) = I2C bus 0: INA260 power monitor at 0x40
+# on J18 pin 5 (SCL, I2C3_SCL pad = GPIO5_IO18) and pin 3 (SDA, I2C3_SDA pad = GPIO5_IO19), 3.3 V
+# behind a level translator, pull-ups on the board. The pads are muxed ALT0 with SION and the
+# I2C3 input select (daisy chain) set by the generated IOMUXC table. The WM8962 codec (0x1a) is
+# on the same bus and unused.
+I2C_ORDER I2C3
+PE18 I2C3_SCL I2C3
+PE19 I2C3_SDA I2C3
+# the bus is on the J18 header: external
+define HAL_I2C_INTERNAL_MASK 0
+# 100 kHz (the I2C divider table gives exactly 24 MHz / 240)
+define HAL_I2C_MAX_CLOCK 100000
+
 # the ICM-20948 and its AK09916 compass (on the IMU's auxiliary bus)
 IMU Invensensev2 SPI:icm20948 ROTATION_NONE
 COMPASS AK09916:probe_ICM20948 0 ROTATION_NONE
@@ -73,6 +86,13 @@ BARO BMP280 SPI:bmp280
 
 # the SCK pad function is set through the IOMUXC, not a PAL mode
 define HAL_SPI_SCK_SAVE_RESTORE 0
+
+# battery monitor: INA260 (INA2XX driver, BATT_MONITOR 21) on I2C bus 0, address 0x40. The INA260
+# has a 2 mOhm shunt inside: the driver ignores BATT_MAX_AMPS and BATT_SHUNT for it
+define AP_BATTERY_INA2XX_ENABLED 1
+define HAL_BATT_MONITOR_DEFAULT 21
+define HAL_BATTMON_INA2XX_BUS 0
+define HAL_BATTMON_INA2XX_ADDR 0x40
 
 # not a USB device
 define HAL_USE_USB FALSE
@@ -112,3 +132,7 @@ define RCOUT_THD_WA_SIZE 2048
 define IO_THD_WA_SIZE 3072
 define HAL_UART_RX_STACK_SIZE 2560
 define HAL_UART_STACK_SIZE 1024
+
+# No M7 watchdog: WDOG3 resets only the M7, which drops the flight controller
+# in flight; the TCM loader (bbz-m7-boot) no longer arms it either
+define DISABLE_WATCHDOG 1

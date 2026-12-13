@@ -2152,7 +2152,12 @@ INCLUDE common.ld
             devlist.append('HAL_I2C%u_CONFIG' % n)
             sda_line = self.make_line('I2C%u_SDA' % n)
             scl_line = self.make_line('I2C%u_SCL' % n)
-            if uses_i2cv4:
+            if self.is_imx8m():
+                # interrupt driven, no DMA
+                f.write('''
+#define HAL_I2C%u_CONFIG { &I2CD%u, %u, SHARED_DMA_NONE, SHARED_DMA_NONE, %s, %s }
+''' % (n, n, n, scl_line, sda_line))
+            elif uses_i2cv4:
                 # I2Cv4 (STM32G0/G4/C0/U0/U3/H5/L4+) uses a single DMA
                 # channel for both TX and RX on each I2C peripheral
                 f.write('''
@@ -2644,7 +2649,13 @@ Please run: Tools/scripts/build_bootloaders.py %s
                 else:
                     f.write('#define STM32_SPI_USE_%s                  TRUE\n' % type)
             if type.startswith('I2C'):
-                f.write('#define STM32_I2C_USE_%s                  TRUE\n' % type)
+                if self.is_imx8m():
+                    # I2C<n> is I2C<n>, I2CD<n>; only I2C1..I2C4 are supported
+                    if type not in ('I2C1', 'I2C2', 'I2C3', 'I2C4'):
+                        self.error("i.MX 8M supports I2C1..I2C4 only, not %s" % type)
+                    f.write('#define MX8MP_I2C_USE_%s                  TRUE\n' % type)
+                else:
+                    f.write('#define STM32_I2C_USE_%s                  TRUE\n' % type)
             if type.startswith('QUADSPI'):
                 f.write('#define STM32_WSPI_USE_%s                 TRUE\n' % type)
             if type.startswith('OCTOSPI'):
@@ -2907,6 +2918,14 @@ Please run: Tools/scripts/build_bootloaders.py %s
                 mode = gpio_alt_map.get(p.portpin, GPIO_ALT)
                 sel_off, sel_val = (0, 0)
             pad = default_pad
+            if p.af is not None and p.label.startswith('I2C'):
+                # as Linux does for these pads (fsl,pins 0x400001c2): SION
+                # (bit 4 of the mux register) forces the input path on, pad
+                # control 0x1c2 = pull enable + pull-up + Schmitt trigger +
+                # drive strength X4. The open drain output is the I2C
+                # block's own (no ODE)
+                mode |= 0x10
+                pad = 0x1c2
             for e in p.extra:
                 if e.startswith('PAD(') and e.endswith(')'):
                     pad = int(e[4:-1], 0)

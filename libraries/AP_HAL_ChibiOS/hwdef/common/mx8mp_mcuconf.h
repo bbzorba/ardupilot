@@ -83,12 +83,38 @@
 #define MX8MP_SPI_IRQ_PRIORITY              10
 
 /*
+ * I2C driver: I2C1..I2C4 are I2CD1..I2CD4. The hwdef generator writes
+ * MX8MP_I2C_USE_I2C<n> TRUE for every bus of I2C_ORDER (and HAL_USE_I2C is
+ * FALSE without any). Interrupt driven, no DMA.
+ */
+#ifndef MX8MP_I2C_USE_I2C1
+#define MX8MP_I2C_USE_I2C1                  FALSE
+#endif
+#ifndef MX8MP_I2C_USE_I2C2
+#define MX8MP_I2C_USE_I2C2                  FALSE
+#endif
+#ifndef MX8MP_I2C_USE_I2C3
+#define MX8MP_I2C_USE_I2C3                  FALSE
+#endif
+#ifndef MX8MP_I2C_USE_I2C4
+#define MX8MP_I2C_USE_I2C4                  FALSE
+#endif
+#define MX8MP_I2C_IRQ_PRIORITY              10
+#if MX8MP_I2C_USE_I2C1 || MX8MP_I2C_USE_I2C2 ||                             \
+    MX8MP_I2C_USE_I2C3 || MX8MP_I2C_USE_I2C4
+#undef HAL_USE_I2C
+#define HAL_USE_I2C                         TRUE
+#else
+#undef HAL_USE_I2C
+#define HAL_USE_I2C                         FALSE
+#endif
+
+/*
  * Drivers this port does not have (yet).
  */
 #define HAL_USE_ADC                         FALSE
 #define HAL_USE_PWM                         FALSE
 #define HAL_USE_ICU                         FALSE
-#define HAL_USE_I2C                         FALSE
 #define HAL_USE_CAN                         FALSE
 #define HAL_USE_SDC                         FALSE
 #define HAL_USE_RTC                         FALSE

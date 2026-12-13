@@ -77,6 +77,11 @@ bool stm32_watchdog_enabled(void)
 
 void stm32_watchdog_pat(void)
 {
+    // with the watchdog off (DISABLE_WATCHDOG) leave WDOG3 alone: its clock
+    // may be gated, and an access to a gated peripheral stalls the bus
+    if (!watchdog_enabled) {
+        return;
+    }
     WDOG_WSR = 0x5555U;
     WDOG_WSR = 0xAAAAU;
 }
@@ -87,6 +92,7 @@ void stm32_watchdog_save_reason(void)
         memset(&persist, 0, sizeof(persist));
         persist.magic = PERSIST_MAGIC;
     }
+    mx8mp_clock_enable(MX8MP_ROOT_WDOG, MX8MP_CCGR_WDOG3);   // WRSR needs the clock
     saved_reason = WDOG_WRSR;
     persist.reset_reason = saved_reason;
 }
