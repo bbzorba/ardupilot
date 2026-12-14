@@ -1,0 +1,56 @@
+# FRDM-iMX8MP with ArduPilot's simulation running on the M7 itself: the
+# flight code runs its normal loop against simulated sensors and motors.
+# For testing the port (loop timing, scheduling next to Linux) before real
+# sensors are connected. Not size-minimized: the simulation needs more
+# features than the minimized FRDM-iMX8MP build has.
+
+MCU MIMX8M MIMX8ML8
+
+# board ID for firmware load (placeholder until allocated upstream)
+APJ_BOARD_ID AP_HW_FRDM_IMX8MP
+
+# 24 MHz oscillator
+OSCILLATOR_HZ 24000000
+
+# the "flash" is the DDR window 0x80100000-0x807FFFFF; the ArduPilot
+# bootloader takes the first 128 KB
+FLASH_SIZE_KB 7168
+FLASH_RESERVE_START_KB 128
+
+# the bootloader is loaded by U-Boot together with the firmware
+define HAL_ENABLE_SAVE_PERSISTENT_PARAMS 0
+define AP_BOOTLOADER_FLASHING_ENABLED 0
+
+# UART4 = J19 port 2 (CH342F), the M7's console; MAVLink on SERIAL0
+SERIAL_ORDER UART4
+PE28 UART4_RX UART4
+PE29 UART4_TX UART4
+
+# not a USB device
+define HAL_USE_USB FALSE
+define HAL_USE_SERIAL_USB FALSE
+
+# no persistent storage yet: parameters keep their defaults and saving
+# them is a no-op (without this the HAL panics with no storage backend)
+define HAL_STORAGE_SIZE 16384
+define HAL_USE_EMPTY_STORAGE 1
+
+# no sensors on the board itself yet
+define HAL_INS_DEFAULT HAL_INS_NONE
+define HAL_BARO_ALLOW_INIT_NO_BARO 1
+
+define HAL_LOGGING_ENABLED 0
+define AP_SCRIPTING_LUA_ENABLED 0
+
+# no DMA engine for the M7 (SDMA belongs to Linux)
+define HAL_UART_NODMA
+define AP_HAL_SHARED_DMA_ENABLED 0
+
+# no flash for crash dumps; lockup detection needs one
+define AP_CRASHDUMP_FLASH_ENABLED 0
+define AP_CRASHDUMP_FATFS_ENABLED 0
+define AP_WATCHDOG_LOCKUP_DETECT_ENABLED 0
+
+include ../include/SimOnHW.inc
+define HAL_SHORT_BOARD_NAME "FRDMiMX8MPSimOnHW"
+AUTOBUILD_TARGETS Copter
