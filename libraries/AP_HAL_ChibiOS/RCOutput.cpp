@@ -267,8 +267,10 @@ void RCOutput::rcout_thread()
         if (!in_soft_serial() && have_pwm_event) {
             dshot_send_groups(cycle_start_us, timeout_period_us);
 
+#if AP_HAL_SHARED_DMA_ENABLED
             // now unlock everything
             dshot_collect_dma_locks(cycle_start_us, timeout_period_us);
+#endif
 
             if (_dshot_rate > 0) {
                 _dshot_cycle = (_dshot_cycle + 1) % _dshot_rate;
@@ -1230,6 +1232,13 @@ void RCOutput::set_output_mode(uint32_t mask, const enum output_mode mode)
             print_group_setup_error(group, "failed, no DMA");
             thismode = MODE_PWM_NORMAL;
         }
+#ifdef HAL_PWM_NO_TIMER_DMA
+        if (thismode == MODE_PWM_ONESHOT || thismode == MODE_PWM_ONESHOT125) {
+            // oneshot needs a timer update event to trigger each pulse
+            print_group_setup_error(group, "oneshot is not supported");
+            thismode = MODE_PWM_NORMAL;
+        }
+#endif
         if (mode > MODE_PWM_NORMAL) {
             fast_channel_mask |= group.ch_mask;
         }
@@ -1481,7 +1490,9 @@ void RCOutput::trigger_groups()
             const uint8_t i = &group - pwm_group_list;
             if (trigger_groupmask & (1U<<i)) {
                 // this triggers pulse output for a channel group
+#ifndef HAL_PWM_NO_TIMER_DMA
                 group.pwm_drv->tim->EGR = STM32_TIM_EGR_UG;
+#endif
             }
         }
     }
@@ -1950,6 +1961,7 @@ __RAMFUNC__ void RCOutput::dma_unlock(virtual_timer_t* vt, void *p)
     chSysUnlockFromISR();
 }
 
+#ifndef HAL_PWM_NO_TIMER_DMA
 #ifndef HAL_WITH_BIDIR_DSHOT
 /*
   DMA interrupt handler. Used to mark DMA completed for DShot
@@ -2013,6 +2025,7 @@ void RCOutput::dma_cancel(pwm_group& group)
     group.dshot_waiter = nullptr;
     chSysUnlock();
 }
+#endif // HAL_PWM_NO_TIMER_DMA
 
 /*
   setup for serial output to an ESC using the given

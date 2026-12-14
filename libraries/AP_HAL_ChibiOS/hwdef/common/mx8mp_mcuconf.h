@@ -83,10 +83,30 @@
 #define MX8MP_SPI_IRQ_PRIORITY              10
 
 /*
+ * PWM driver: PWMD1..PWMD4 are PWM1..PWM4, one output each. The hwdef
+ * generator writes MX8MP_PWM_USE_PWM<n> TRUE and HAL_USE_PWM TRUE for the
+ * blocks of the hwdef's PWM pins.
+ */
+#ifndef MX8MP_PWM_USE_PWM1
+#define MX8MP_PWM_USE_PWM1                  FALSE
+#endif
+#ifndef MX8MP_PWM_USE_PWM2
+#define MX8MP_PWM_USE_PWM2                  FALSE
+#endif
+#ifndef MX8MP_PWM_USE_PWM3
+#define MX8MP_PWM_USE_PWM3                  FALSE
+#endif
+#ifndef MX8MP_PWM_USE_PWM4
+#define MX8MP_PWM_USE_PWM4                  FALSE
+#endif
+
+/*
  * Drivers this port does not have (yet).
  */
 #define HAL_USE_ADC                         FALSE
+#ifndef HAL_USE_PWM
 #define HAL_USE_PWM                         FALSE
+#endif
 #define HAL_USE_ICU                         FALSE
 #define HAL_USE_I2C                         FALSE
 #define HAL_USE_CAN                         FALSE

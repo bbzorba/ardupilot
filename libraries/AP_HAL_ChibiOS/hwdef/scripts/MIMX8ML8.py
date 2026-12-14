@@ -46,6 +46,8 @@ mcu = {
     'DEFINES' : {
         'HAL_HAVE_HARDWARE_DOUBLE' : '1',
         'MX8MP' : '1',
+        # one PWM output per timer block, no timer DMA (RCOutput: no DShot, no serial LEDs)
+        'HAL_PWM_NO_TIMER_DMA' : '1',
         'HAL_USE_HW_RNG' : 'FALSE',
         'MX8MP_FLASH_BASE' : '0x80100000U',
         'MX8MP_BKP_BASE' : '0x80FFFC00U',

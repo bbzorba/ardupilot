@@ -19,8 +19,30 @@ The hwdef declares an ICM-20948 IMU (with its AK09916 compass) and a BMP280
 barometer on ECSPI2, and a NEO-6M GPS on UART3. Tested on hardware (11 Dec
 2026, breadboard with flying leads): ArduCopter detects all of them and streams
 IMU, compass, barometer and GPS data (u-blox detected, configured to UBX). The
-ICM-20948 runs at 1 MHz: on this bus its reads go wrong above 1.5 MHz. There are
-no PWM outputs, RC input or persistent parameter storage yet.
+ICM-20948 runs at 1 MHz: on this bus its reads go wrong above 1.5 MHz. There is
+no RC input or persistent parameter storage yet.
+
+## PWM outputs
+
+Four motor outputs M1-M4 (SERVO1-4, quad-X order) on J18, plain PWM only (no
+DShot, oneshot or serial LEDs). Each i.MX PWM block has one output and a 16-bit
+counter on the 24 MHz root clock (1 MHz up to 400 Hz, 8 MHz above it), so every
+output is its own RCOutput group. Linux gives up PWM1-PWM3 and the PDM
+microphone in `imx8mp-bbz.dts` (the Yocto layer's patch 0006); PWM4 was already
+the M7's. The pads have a weak pull-down, so an ESC sees a low line until the
+M7 drives it.
+
+| Output | J18 pin | Pad | PWM block | ALT |
+|---|---|---|---|---|
+| M1 (SERVO1) | 12 | GPIO1_IO01 | PWM1_OUT | 1 |
+| M2 (SERVO2) | 28 | GPIO1_IO09 | PWM2_OUT | 2 |
+| M3 (SERVO3) | 40 | SAI5_RXC | PWM3_OUT | 2 |
+| M4 (SERVO4) | 32 | SAI5_RXFS | PWM4_OUT | 2 |
+
+The driver writes a new duty cycle only when the block's sample FIFO is empty,
+so an update reaches the pin within about one period. The 3.3 V pad level may
+need a level shifter for ESCs that want 5 V signals; the ESCs need a common
+ground with the board.
 
 The board needs its specified 12-20 V USB-PD input on J2 (45 W or more). On
 5 V it browns out and resets during boot.
@@ -146,5 +168,6 @@ If an older image is still running on the M7, restart the M7 first with
 
 - Persistent parameter storage: RPMsg file service on Linux, or the QSPI NOR.
 - RPMsg MAVLink link to Linux (`/dev/ttyRPMSG*`).
-- I2C (LPI2C) and PWM drivers in the ChibiOS port.
+- I2C (LPI2C) driver in the ChibiOS port.
+- PWM: oneshot and DShot (a DShot output needs the timer to drive the pad by DMA, which the PWM blocks cannot).
 - Pad pull settings (`SERIALn_OPTIONS` pull-up/pull-down) through the IOMUXC.

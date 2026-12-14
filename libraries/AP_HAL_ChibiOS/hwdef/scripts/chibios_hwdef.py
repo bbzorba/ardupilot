@@ -39,7 +39,7 @@ class ChibiOSHWDef(hwdef.HWDef):
     # compiled once here rather than per-call:
     VALID_PIN_TYPE_RE = re.compile(
         r'INPUT|OUTPUT|TIM\d+|USART\d+|UART\d+|ADC\d+|'
-        r'SPI\d+|OTG\d+|SWD|CAN\d?|I2C\d+|CS|'
+        r'SPI\d+|OTG\d+|SWD|CAN\d?|I2C\d+|CS|PWM\d+|'
         r'SDMMC\d+|SDIO|QUADSPI\d|OCTOSPI\d|ETH\d|RCC'
     )
 
@@ -217,7 +217,7 @@ class ChibiOSHWDef(hwdef.HWDef):
             # we do software RTS and can do either software CTS or hardware CTS
             return None
 
-        if function.startswith(self.af_label_prefixes):
+        if function.startswith(self.af_label_prefixes) or (self.is_imx8m() and function.startswith('PWM')):
             s = pin + ":" + function
             if s not in alt_map:
                 self.error("Unknown pin function %s for MCU %s" % (s, mcu))
@@ -2188,8 +2188,56 @@ INCLUDE common.ld
         else:
             self.error("Bad timer definition %s" % str)
 
+    def write_PWM_config_imx8m(self, f):
+        '''i.MX 8M: every PWM block has a single output, so each PWM pin
+        (type PWM<n>, label PWM<n>_OUT) is a group of one channel; the
+        groups match RCOutput::pwm_group (no timer DMA)'''
+        pwm_out = [p for p in self.bylabel.values()
+                   if p.type.startswith('PWM') and p.label == p.type + '_OUT'
+                   and p.extra_value('PWM', type=int) is not None]
+        pwm_out.sort(key=lambda p: p.extra_value('PWM', type=int))
+        f.write('#define HAL_PWM_COUNT %u\n' % len(pwm_out))
+        f.write('#undef HAL_PWM_ALARM\n')
+        if not pwm_out:
+            self.progress("No PWM output defined")
+            f.write('#ifndef HAL_USE_PWM\n#define HAL_USE_PWM FALSE\n#endif\n')
+            return
+        f.write('#define HAL_USE_PWM TRUE\n\n')
+        groups = []
+        for p in pwm_out:
+            n = int(p.type[3:])
+            group = len(groups) + 1
+            if p.af is None:
+                self.error("%s has no alternate function for %s" % (p.portpin, p.label))
+            groups.append('HAL_PWM_GROUP%u' % group)
+            pwm_clock = 1000000
+            period = 20000 * pwm_clock // 1000000
+            f.write('''#define HAL_PWM_GROUP%u { false, \\
+        {%u, 255, 255, 255}, \\
+        /* Group Initial Config */ \\
+        { \\
+          %u,  /* PWM clock frequency. */ \\
+          %u,   /* Initial PWM period 20ms. */ \\
+          NULL,     /* no callback */ \\
+          { \\
+           /* Channel Config: the block has one output */ \\
+           {PWM_OUTPUT_ACTIVE_HIGH, NULL}, \\
+           {PWM_OUTPUT_DISABLED, NULL}, \\
+           {PWM_OUTPUT_DISABLED, NULL}, \\
+           {PWM_OUTPUT_DISABLED, NULL}  \\
+          }}, &PWMD%u, %u, \\
+          false, 0, 0, \\
+          { %u, 0, 0, 0 }, \\
+          { PAL_LINE(GPIO%s,%uU), 0, 0, 0 }}\n''' %
+                    (group, p.extra_value('PWM', type=int) - 1,
+                     pwm_clock, period, n, n, p.af, p.port, p.pin))
+        f.write('#define HAL_PWM_GROUPS %s\n\n' % ','.join(groups))
+
     def write_PWM_config(self, f, ordered_timers):
         '''write PWM config defines'''
+        if self.is_imx8m():
+            self.write_PWM_config_imx8m(f)
+            return
         rc_in = None
         rc_in_int = None
         alarm = None
@@ -2643,6 +2691,11 @@ Please run: Tools/scripts/build_bootloaders.py %s
                     f.write('#define MX8MP_SPI_USE_ECSPI%s                  TRUE\n' % type[3:])
                 else:
                     f.write('#define STM32_SPI_USE_%s                  TRUE\n' % type)
+            if type.startswith('PWM') and self.is_imx8m():
+                # PWM<n> is the PWM<n> block, one output each
+                if type not in ('PWM1', 'PWM2', 'PWM3', 'PWM4'):
+                    self.error("i.MX 8M has only PWM1..PWM4, not %s" % type)
+                f.write('#define MX8MP_PWM_USE_%s                  TRUE\n' % type)
             if type.startswith('I2C'):
                 f.write('#define STM32_I2C_USE_%s                  TRUE\n' % type)
             if type.startswith('QUADSPI'):

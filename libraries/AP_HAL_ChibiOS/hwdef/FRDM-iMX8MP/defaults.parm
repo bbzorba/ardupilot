@@ -2,3 +2,9 @@
 # u-blox driver finds it at any baud and configures UBX. NMEA (GPS1_TYPE 5) does not work with
 # GPS_AUTO_CONFIG on: the auto-config blob switches the module to UBX at 230400 first.
 GPS1_TYPE 1
+
+# Motor outputs M1-M4 = SERVO1-4 on J18 (see hwdef.dat): quad-X. Without a frame class (the
+# ArduCopter default is 0, undefined) no motor function is assigned to the outputs. MOT_PWM_TYPE
+# stays 0 (normal PWM): the PWM blocks cannot do oneshot or DShot.
+FRAME_CLASS 1
+FRAME_TYPE 1

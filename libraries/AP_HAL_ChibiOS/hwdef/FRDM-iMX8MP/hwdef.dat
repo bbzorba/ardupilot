@@ -74,6 +74,24 @@ BARO BMP280 SPI:bmp280
 # the SCK pad function is set through the IOMUXC, not a PAL mode
 define HAL_SPI_SCK_SAVE_RESTORE 0
 
+# Motor outputs M1..M4 (quad-X order) = PWM(1..4), one output per i.MX PWM block, on J18. Each pad
+# is a weak pull-down (PAD 0x116) so that a connected ESC sees a low line until the M7 drives it.
+# Linux gives PWM1..PWM3 up in imx8mp-bbz.dts (patch 0006), PWM4 was already the M7's.
+#   M1  J18 pin 12  GPIO1_IO01  PWM1_OUT (ALT1)
+#   M2  J18 pin 28  GPIO1_IO09  PWM2_OUT (ALT2)
+#   M3  J18 pin 40  SAI5_RXC    PWM3_OUT (ALT2)
+#   M4  J18 pin 32  SAI5_RXFS   PWM4_OUT (ALT2)
+PA1  PWM1_OUT PWM1 PWM(1) PAD(0x116)
+PA9  PWM2_OUT PWM2 PWM(2) PAD(0x116)
+PC20 PWM3_OUT PWM3 PWM(3) PAD(0x116)
+PC19 PWM4_OUT PWM4 PWM(4) PAD(0x116)
+
+# no DShot, serial LEDs or serial ESC protocols: plain PWM only (one output per timer block,
+# no timer DMA)
+define HAL_DSHOT_ENABLED 0
+define HAL_SERIALLED_ENABLED 0
+define HAL_SERIAL_ESC_COMM_ENABLED 0
+
 # not a USB device
 define HAL_USE_USB FALSE
 define HAL_USE_SERIAL_USB FALSE

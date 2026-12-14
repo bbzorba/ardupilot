@@ -371,7 +371,9 @@ private:
         uint32_t ch_mask;
         // mask of channels that are enabled and active
         uint32_t en_mask;
+#ifndef HAL_PWM_NO_TIMER_DMA
         const stm32_dma_stream_t *dma;
+#endif
 #if AP_HAL_SHARED_DMA_ENABLED
         Shared_DMA *dma_handle;
 #endif
@@ -767,8 +769,10 @@ private:
     static void bdshot_reset_pwm(pwm_group& group, uint8_t telem_channel);
     static void bdshot_reset_pwm_f1(pwm_group& group, uint8_t telem_channel);
     static void bdshot_disable_pwm_f1(pwm_group& group);
+#ifndef HAL_PWM_NO_TIMER_DMA
     static void bdshot_config_icu_dshot(stm32_tim_t* TIMx, uint8_t chan, uint8_t ccr_ch);
     static void bdshot_config_icu_dshot_f1(stm32_tim_t* TIMx, uint8_t chan, uint8_t ccr_ch);
+#endif
     static uint32_t bdshot_get_output_rate_hz(const enum output_mode mode);
 
     /*
