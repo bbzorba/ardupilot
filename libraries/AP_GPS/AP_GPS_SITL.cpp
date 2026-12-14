@@ -39,6 +39,13 @@ static void simulation_timeval(struct timeval *tv)
     if (first_usec == 0) {
         first_usec = now;
         first_tv.tv_sec = AP::sitl()->start_time_UTC;
+#if CONFIG_HAL_BOARD != HAL_BOARD_SITL
+        // Sim on Hardware: nothing sets start_time_UTC (SITL_cmdline does in
+        // SITL), so 0 would give GPS week ~6579 (year 2106) and a bogus RTC
+        if (first_tv.tv_sec == 0) {
+            first_tv.tv_sec = 1796083200; // 2026-12-01 00:00 UTC
+        }
+#endif
     }
     *tv = first_tv;
     tv->tv_sec += now / 1000000ULL;
