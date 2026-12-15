@@ -883,6 +883,7 @@ private:
     uint8_t         _next_message { STEP_PVT };
     uint8_t         _ublox_port { 255 };
     bool            _have_version;
+    uint32_t        _last_mon_ver_off_ms;   // last CFG-MSG sent to stop periodic MON-VER
     struct ubx_mon_ver _version;
     char            _module[UBLOX_MODULE_LEN];
 #if AP_GPS_UBLOX_CFGV2_ENABLED

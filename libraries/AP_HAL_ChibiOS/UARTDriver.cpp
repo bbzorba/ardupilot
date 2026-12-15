@@ -1338,6 +1338,16 @@ void UARTDriver::_set_flow_control(enum flow_control flowcontrol)
         return;
     }
 #if HAL_USE_SERIAL == TRUE
+#if defined(MX8MP) && MX8MP_SERIAL_USE_RPMSG1
+    if (sdef.serial == (BaseSequentialStream *)&SDR1) {
+        // RPMsg link to Linux: no RTS/CTS lines, but the driver keeps
+        // bytes in the output queue until a vring buffer is free, so it
+        // has real backpressure like USB. Report it as flow controlled so
+        // GCS code (e.g. param download) uses the available bandwidth.
+        _flow_control = FLOW_CONTROL_ENABLE;
+        return;
+    }
+#endif
 #if !defined(MX8MP)
     SerialDriver *sd = (SerialDriver*)(sdef.serial);
 #endif
