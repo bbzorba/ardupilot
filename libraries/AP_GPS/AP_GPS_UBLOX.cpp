@@ -1418,16 +1418,7 @@ AP_GPS_UBLOX::_parse_gps(void)
             if (_have_version &&
                 strncmp(_version.hwVersion, _buffer.mon_ver.hwVersion, sizeof(_version.hwVersion)) == 0 &&
                 strncmp(_version.swVersion, _buffer.mon_ver.swVersion, sizeof(_version.swVersion)) == 0) {
-                // same version again without a poll: the receiver outputs
-                // MON-VER periodically (CFG-MSG rate set in its saved
-                // config). Don't repeat the text; turn the output off
-                // (at most every 5 s, no ack war) and save that config.
-                const uint32_t now_ms = AP_HAL::millis();
-                if (now_ms - _last_mon_ver_off_ms > 5000 &&
-                    _configure_message_rate(CLASS_MON, MSG_MON_VER, 0)) {
-                    _last_mon_ver_off_ms = now_ms;
-                    _cfg_needs_save = true;
-                }
+                // same version again: don't repeat the text
                 break;
             }
             _have_version = true;

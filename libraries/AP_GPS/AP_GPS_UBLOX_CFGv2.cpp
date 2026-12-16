@@ -179,6 +179,17 @@ void AP_GPS_UBLOX_CFGv2::update()
             }
             break;
         case States::IDENTIFY_MODULE: {
+            if (ubx_backend._have_version &&
+                using_legacy_config() &&
+                ubx_backend._module[0] == 0 &&
+                ubx_backend._protver[0] == 0) {
+                // the receiver (e.g. NEO-6) sent a MON-VER without the
+                // MODULE=/PROTVER= extension strings, so it only
+                // supports legacy config and will never be identified.
+                // Stop polling MON-VER every 200ms; legacy config takes over
+                curr_state = States::IDENTIFY_SIGNALS;
+                break;
+            }
             if (AP_HAL::millis() - _last_request_time > 200) {
                 _last_request_time = AP_HAL::millis();
                 ubx_backend._request_version();
