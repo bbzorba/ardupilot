@@ -1416,14 +1416,14 @@ AP_GPS_UBLOX::_parse_gps(void)
         case MSG_MON_VER: {
             bool check_L1L5 = false;
             if (_have_version &&
-                strncmp(_version.hwVersion, _buffer.mon_ver.hwVersion, sizeof(_version.hwVersion)) == 0 &&
-                strncmp(_version.swVersion, _buffer.mon_ver.swVersion, sizeof(_version.swVersion)) == 0) {
+                memcmp(_version.hwVersion, _buffer.mon_ver.hwVersion, sizeof(_version.hwVersion)) == 0 &&
+                memcmp(_version.swVersion, _buffer.mon_ver.swVersion, sizeof(_version.swVersion)) == 0) {
                 // same version again: don't repeat the text
                 break;
             }
             _have_version = true;
-            strncpy(_version.hwVersion, _buffer.mon_ver.hwVersion, sizeof(_version.hwVersion));
-            strncpy(_version.swVersion, _buffer.mon_ver.swVersion, sizeof(_version.swVersion));
+            memcpy(_version.hwVersion, _buffer.mon_ver.hwVersion, sizeof(_version.hwVersion));
+            memcpy(_version.swVersion, _buffer.mon_ver.swVersion, sizeof(_version.swVersion));
             char* mod = (char*)memmem(_buffer.mon_ver.extension, sizeof(_buffer.mon_ver.extension), "MOD=", 4);
 #if AP_GPS_UBLOX_CFGV2_ENABLED
             char* protver_end = _buffer.mon_ver.extension + sizeof(_buffer.mon_ver.extension);
