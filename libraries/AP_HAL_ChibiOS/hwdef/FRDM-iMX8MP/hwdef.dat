@@ -6,7 +6,7 @@
 
 MCU MIMX8M MIMX8ML8
 
-# board ID for firmware load (placeholder until allocated upstream)
+# board ID for firmware load
 APJ_BOARD_ID AP_HW_FRDM_IMX8MP
 
 # 24 MHz oscillator
