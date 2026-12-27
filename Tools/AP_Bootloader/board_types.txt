@@ -390,6 +390,7 @@ AP_HW_SKYDROID-S3                    1300
 AP_HW_CBUnmanned-CM405-FC            1301
 AP_HW_CBU_H753-SOM                   1302
 AP_HW_ZP-MH743                       1303
+AP_HW_FRDM_IMX8MP                    1304
 
 AP_HW_KHA_ETH                        1315
 AP_HW_SAAMPIXV1_1                    1316
@@ -793,6 +794,3 @@ AP_HW_AET-405-Mini_ODID             12512
 
 # do not allocate board IDs above 10,000 for non-ODID boards.
 # do not allocate board IDs above 19,999 in this file.
-
-# NXP FRDM-IMX8MPLUS, Cortex-M7 (placeholder, not allocated upstream yet)
-AP_HW_FRDM_IMX8MP                    1231
